@@ -11,10 +11,10 @@
   "homepage": "https://devcheg.com",
   "repository": {
     "type": "git",
-    "url": "https://github.com/YOUR_USERNAME/motorsynth.git"
+    "url": "https://github.com/CheGunOFF/motorsynth.git"
   },
   "bugs": {
-    "url": "https://github.com/YOUR_USERNAME/motorsynth/issues"
+    "url": "https://github.com/CheGunOFF/motorsynth/issues"
   },
   "keywords": [
     "engine-sound",

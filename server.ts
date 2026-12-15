@@ -14,6 +14,7 @@ import {
 } from './src/engine/apiService.ts';
 import type { BatchApiItem, RenderApiInput } from './src/engine/apiService.ts';
 import { ENGINE_PRESETS } from './src/engine/presets.ts';
+import { EN_PRESET_COPY } from './src/i18n/presetTranslations.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -73,20 +74,25 @@ export function createApiRouter(): express.Router {
     const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
 
     const items = ENGINE_PRESETS.filter((p) => {
+      const en = EN_PRESET_COPY[p.id];
+      const name = en?.name ?? p.name;
+      const desc = en?.description ?? p.description;
       const catOk = category === 'all' || (p.presetGroup ?? 'auto') === category;
       const qOk =
         !search ||
         p.id.toLowerCase().includes(search) ||
-        p.name.toLowerCase().includes(search) ||
-        p.description.toLowerCase().includes(search);
+        name.toLowerCase().includes(search) ||
+        desc.toLowerCase().includes(search);
       return catOk && qOk;
-    }).map((p) => ({
+    }).map((p) => {
+      const en = EN_PRESET_COPY[p.id];
+      return {
       id: p.id,
-      name: p.name,
-      shortName: p.shortName,
+      name: en?.name ?? p.name,
+      shortName: en?.shortName ?? p.shortName,
       category: p.presetGroup ?? 'auto',
-      categoryLabel: p.category,
-      description: p.description,
+      categoryLabel: en?.category ?? p.category,
+      description: en?.description ?? p.description,
       cylinders: p.cylinders,
       layout: p.layout,
       displacementL: p.displacementL,
@@ -104,7 +110,8 @@ export function createApiRouter(): express.Router {
         limiterWav: `${base}/api/render?preset=${encodeURIComponent(p.id)}&mode=limiter_clip&format=wav`,
         jsonBase64: `${base}/api/render?preset=${encodeURIComponent(p.id)}&mode=single_loop&format=json`,
       },
-    }));
+      };
+    });
 
     res.json({
       ok: true,
@@ -120,7 +127,13 @@ export function createApiRouter(): express.Router {
       res.status(404).json({ ok: false, error: `Preset "${req.params.id}" not found.` });
       return;
     }
-    res.json({ ok: true, preset: found });
+    const en = EN_PRESET_COPY[found.id];
+    res.json({
+      ok: true,
+      preset: en
+        ? { ...found, name: en.name, shortName: en.shortName, category: en.category, description: en.description }
+        : found,
+    });
   });
 
   const handleRender = (input: RenderApiInput, res: express.Response) => {

@@ -549,7 +549,7 @@ export function buildExportBundle(
       );
       clips.push({
         filename: `${slug}_on_${clampedRpm}rpm.wav`,
-        label: isIdle ? `Холостой ход (${clampedRpm} об/мин)` : `Под нагрузкой · ${clampedRpm} об/мин`,
+        label: isIdle ? `Idle (${clampedRpm} RPM)` : `On-Load · ${clampedRpm} RPM`,
         rpm: clampedRpm,
         load: isIdle ? 0.18 : 0.85,
         durationSec: onSamples.length / options.sampleRate,
@@ -568,7 +568,7 @@ export function buildExportBundle(
         );
         clips.push({
           filename: `${slug}_off_${clampedRpm}rpm.wav`,
-          label: `Накат / Сброс · ${clampedRpm} об/мин`,
+          label: `Off-Throttle / Decel · ${clampedRpm} RPM`,
           rpm: clampedRpm,
           load: 0.12,
           durationSec: offSamples.length / options.sampleRate,
@@ -588,7 +588,7 @@ export function buildExportBundle(
     );
     clips.push({
       filename: `${slug}_loop_${options.singleRpm}rpm_load${Math.round(options.singleLoad * 100)}.wav`,
-      label: `Бесшовный луп · ${options.singleRpm} об/мин`,
+      label: `Seamless Loop · ${options.singleRpm} RPM`,
       rpm: options.singleRpm,
       load: options.singleLoad,
       durationSec: samples.length / options.sampleRate,
@@ -605,7 +605,7 @@ export function buildExportBundle(
     );
     clips.push({
       filename: `${slug}_sweep_${options.sweepStartRpm}_${options.sweepEndRpm}rpm.wav`,
-      label: `Диностенд-протяжка ${options.sweepStartRpm} → ${options.sweepEndRpm} об/мин`,
+      label: `Dyno Sweep ${options.sweepStartRpm} → ${options.sweepEndRpm} RPM`,
       durationSec: samples.length / options.sampleRate,
       sampleRate: options.sampleRate,
       samples,
@@ -614,7 +614,7 @@ export function buildExportBundle(
     const samples = renderAccelerationRun(config, roadSettings, options.sweepDurationSec, options.sampleRate);
     clips.push({
       filename: `${slug}_accel_gears_${Math.round(roadSettings.roadGradePct)}pct.wav`,
-      label: `Разгон с переключениями КПП (${options.sweepDurationSec}с)`,
+      label: `Acceleration Run (${options.sweepDurationSec}s)`,
       durationSec: samples.length / options.sampleRate,
       sampleRate: options.sampleRate,
       samples,
@@ -623,7 +623,7 @@ export function buildExportBundle(
     const samples = renderRevLimiterClip(config, Math.max(3.5, options.sweepDurationSec), options.sampleRate);
     clips.push({
       filename: `${slug}_rev_limiter_${config.redlineRpm}rpm.wav`,
-      label: `Осечка ${config.redlineRpm} об/мин + сброс газа`,
+      label: `Rev Limiter ${config.redlineRpm} RPM + Overrun`,
       durationSec: samples.length / options.sampleRate,
       sampleRate: options.sampleRate,
       samples,

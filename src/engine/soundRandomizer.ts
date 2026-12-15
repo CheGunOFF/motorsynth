@@ -26,7 +26,7 @@ const REAL_SIGNATURES: SoundSignature[] = [
 ];
 
 const SHORT_SIG_NAMES: Record<SoundSignature, string> = {
-  default: 'Базовый',
+  default: 'Standard',
   subaru_ej: 'Subaru EJ257',
   mustang_coyote: 'Mustang 5.0',
   mustang_voodoo: 'Shelby Voodoo',
@@ -129,10 +129,10 @@ export function generateRandomHybridEngine(
     ...current,
     ...geomDonor,
     id: `hybrid-${donorA.id}-${donorB.id}`,
-    name: `Гибрид: ${SHORT_SIG_NAMES[sigA]} × ${SHORT_SIG_NAMES[sigB]}`,
-    category: `${geomDonor.cylinders} цил. · Смесь ${Math.round((1 - blend) * 100)}/${Math.round(blend * 100)}%`,
+    name: `Hybrid: ${SHORT_SIG_NAMES[sigA]} × ${SHORT_SIG_NAMES[sigB]}`,
+    category: `${geomDonor.cylinders} cyl · Blend ${Math.round((1 - blend) * 100)}/${Math.round(blend * 100)}%`,
     presetGroup: 'auto',
-    description: `Уникальный гибрид на базе ${SOUND_SIGNATURE_LABELS[sigA]} и ${SOUND_SIGNATURE_LABELS[sigB]}.`,
+    description: `Custom hybrid engine fusing ${SHORT_SIG_NAMES[sigA]} and ${SHORT_SIG_NAMES[sigB]}.`,
     displacementL: dispL,
     idleRpm,
     redlineRpm,
@@ -240,10 +240,10 @@ export function generateWildExperimentalEngine(
   return {
     ...current,
     id: `custom-wild-${Math.floor(rng() * 100000)}`,
-    name: `Эксперимент ${cylinders}-цил. (${SHORT_SIG_NAMES[sigA]} + ${SHORT_SIG_NAMES[sigB]})`,
-    category: `${displacementL.toFixed(1)}L · Экспериментальный ДВС`,
+    name: `Experimental ${cylinders}-Cyl (${SHORT_SIG_NAMES[sigA]} + ${SHORT_SIG_NAMES[sigB]})`,
+    category: `${displacementL.toFixed(1)}L · Experimental ICE`,
     presetGroup: isDiesel && displacementL > 8 ? 'heavy' : isSmall ? 'small' : 'auto',
-    description: 'Случайный экспериментальный мотор из Звуковой Лаборатории.',
+    description: 'Procedural experimental engine created in Sound Lab.',
     cylinders,
     layout,
     soundSignature: sigA,

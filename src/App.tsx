@@ -401,7 +401,13 @@ export default function App() {
         render: '/api/render',
         batch: '/api/batch',
       },
-      listPresets: () => ENGINE_PRESETS.map((p) => ({ id: p.id, name: p.name, category: p.presetGroup ?? 'auto', redlineRpm: p.redlineRpm })),
+      listPresets: () =>
+        ENGINE_PRESETS.map((p) => ({
+          id: p.id,
+          name: getPresetLocalized(p, lang).name,
+          category: p.presetGroup ?? 'auto',
+          redlineRpm: p.redlineRpm,
+        })),
       getConfig: () => ({ ...configRef.current }),
       getSeed: () => encodeSoundSeed(configRef.current),
       loadSeed: (seed: string, autoPlay = false) => handleLoadSeed(seed, autoPlay),

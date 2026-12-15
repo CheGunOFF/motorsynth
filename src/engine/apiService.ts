@@ -5,6 +5,7 @@ import {
   generateDefaultRpmPoints,
 } from './exporter.ts';
 import { ENGINE_PRESETS } from './presets.ts';
+import { EN_PRESET_COPY } from '../i18n/presetTranslations.ts';
 import { decodeSoundSeed, SeedDecodeError } from './soundSeed.ts';
 import type {
   BovStyle,
@@ -141,11 +142,11 @@ export function resolveEngineConfig(presetId?: string, overrides?: Partial<Engin
   const requestedId = String(presetId || 'v8-muscle').trim().toLowerCase();
   const base =
     ENGINE_PRESETS.find((p) => p.id.toLowerCase() === requestedId) ??
-    ENGINE_PRESETS.find((p) => p.name.toLowerCase().includes(requestedId));
+    ENGINE_PRESETS.find((p) => (EN_PRESET_COPY[p.id]?.name ?? p.name).toLowerCase().includes(requestedId));
 
   if (!base) {
     throw new ApiValidationError(
-      `Неизвестный пресет "${presetId}". Доступные ID: ${ENGINE_PRESETS.map((p) => p.id).join(', ')}`,
+      `Unknown preset "${presetId}". Available IDs: ${ENGINE_PRESETS.map((p) => p.id).join(', ')}`,
       404
     );
   }
@@ -342,13 +343,13 @@ export function renderAudioApiRequest(input: RenderApiInput): ApiRenderResult {
 
   const rawMode = (input.mode || 'single_loop').trim().toLowerCase() as ExportMode;
   if (!VALID_MODES.includes(rawMode)) {
-    throw new ApiValidationError(`Неверный mode "${input.mode}". Доступные: ${VALID_MODES.join(', ')}`, 400);
+    throw new ApiValidationError(`Invalid mode "${input.mode}". Allowed: ${VALID_MODES.join(', ')}`, 400);
   }
 
   const defaultFormat: ApiOutputFormat = rawMode === 'rpm_loop_pack' ? 'zip' : 'wav';
   const rawFormat = (input.format || defaultFormat).trim().toLowerCase() as ApiOutputFormat;
   if (!VALID_FORMATS.includes(rawFormat)) {
-    throw new ApiValidationError(`Неверный format "${input.format}". Доступные: ${VALID_FORMATS.join(', ')}`, 400);
+    throw new ApiValidationError(`Invalid format "${input.format}". Allowed: ${VALID_FORMATS.join(', ')}`, 400);
   }
 
   const sampleRateNum = Number(input.sampleRate ?? 44100);
@@ -490,10 +491,10 @@ export function renderBatchApiRequest(
   outputFormat: 'zip' | 'json' = 'zip'
 ): { contentType: string; filename: string; body: Uint8Array | Record<string, unknown>; count: number } {
   if (!Array.isArray(items) || items.length === 0) {
-    throw new ApiValidationError('Поле "items" должно быть непустым массивом (1..8 элементов).', 400);
+    throw new ApiValidationError('Field "items" must be a non-empty array (1..8 items).', 400);
   }
   if (items.length > 8) {
-    throw new ApiValidationError('Максимум 8 элементов в одном пакетном запросе (/api/batch).', 400);
+    throw new ApiValidationError('Maximum 8 items allowed per batch request (/api/batch).', 400);
   }
 
   const encoder = new TextEncoder();
@@ -568,7 +569,7 @@ export function buildLlmsTxt(baseUrl: string): string {
   const origin = baseUrl.replace(/\/+$/, '');
   const presetLines = ENGINE_PRESETS.map(
     (p) =>
-      `- ${p.id}: ${p.name} (${p.cylinders} cyl, ${p.layout}, ${p.displacementL}L, redline ${p.redlineRpm} RPM, ${p.inductionType}${p.isDiesel ? ', diesel' : ''})`
+      `- ${p.id}: ${EN_PRESET_COPY[p.id]?.name ?? p.name} (${p.cylinders} cyl, ${p.layout}, ${p.displacementL}L, redline ${p.redlineRpm} RPM, ${p.inductionType}${p.isDiesel ? ', diesel' : ''})`
   ).join('\n');
 
   return `# MotorSynth — Programmatic Engine Audio Synthesis API
@@ -885,12 +886,13 @@ export function handleMcpRpc(body: unknown, baseUrl: string): Record<string, unk
         const category = String(args.category || 'all');
         const search = String(args.search || '').trim().toLowerCase();
         const filtered = ENGINE_PRESETS.filter((p) => {
+          const enName = EN_PRESET_COPY[p.id]?.name ?? p.name;
           const catOk = category === 'all' || (p.presetGroup ?? 'auto') === category;
-          const qOk = !search || p.id.toLowerCase().includes(search) || p.name.toLowerCase().includes(search);
+          const qOk = !search || p.id.toLowerCase().includes(search) || enName.toLowerCase().includes(search);
           return catOk && qOk;
         }).map((p) => ({
           id: p.id,
-          name: p.name,
+          name: EN_PRESET_COPY[p.id]?.name ?? p.name,
           category: p.presetGroup ?? 'auto',
           cylinders: p.cylinders,
           layout: p.layout,

@@ -1,5 +1,6 @@
 # MotorSynth — Physical ICE Engine Sound & RPM Synthesizer
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-motorsynth.ai.studio-F59E0B.svg)](https://motorsynth.ai.studio)
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 [![Author](https://img.shields.io/badge/Author-devcheg.com-111827.svg)](https://devcheg.com)
 [![Languages](https://img.shields.io/badge/Languages-10-2563EB.svg)](#key-features)
@@ -7,6 +8,14 @@
 ![MotorSynth Tachometer, Side-Profile Dyno, and Cylinder Kinematics](./docs/preview.png)
 
 **MotorSynth** (by [devcheg.com](https://devcheg.com)) is an interactive, physics-driven internal combustion engine (ICE) sound synthesizer, virtual dyno & acceleration bench, Sound Seed studio, and lossless game-audio exporter built with React, TypeScript, Express, and Web Audio `AudioWorklet`.
+
+**Try the Live Demo:** [https://motorsynth.ai.studio](https://motorsynth.ai.studio)
+
+---
+
+## About This Project
+
+MotorSynth was conceived, designed, and directed by [devcheg.com](https://devcheg.com) — covering the concept, physical-audio design decisions, 33-engine preset catalog, Sound Seed architecture, failure-diagnostics feature set, and UI/UX direction. AI-assisted development tools (including Google AI Studio / Gemini) were used during implementation to help write and iterate on the code.
 
 ---
 
@@ -46,7 +55,7 @@ Every engine configuration — including cylinder layout, redline, exhaust, turb
 ### Install & Run Locally
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/motorsynth.git
+git clone https://github.com/CheGunOFF/motorsynth.git
 cd motorsynth
 npm install
 npm run dev

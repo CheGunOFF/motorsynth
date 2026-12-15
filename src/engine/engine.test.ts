@@ -979,7 +979,7 @@ test('realistic starter motor physics/DSP, Sound Lab bass/rasp/morphing EQ, and 
   for (const seed of [101, 202, 303, 404]) {
     const rng = makeRng(seed);
     const hybrid = generateRandomHybridEngine(subaru, rng);
-    assert.ok(hybrid.name.startsWith('Гибрид:'));
+    assert.ok(hybrid.name.startsWith('Hybrid:'));
     assert.ok(hybrid.secondarySignature && hybrid.secondarySignature !== 'none');
     assert.ok((hybrid.signatureBlend ?? 0) >= 0.25 && (hybrid.signatureBlend ?? 0) <= 0.75);
 
@@ -1035,16 +1035,16 @@ test('engine defects: health diagnostics, physics degradation, distinct fault ac
 
   const misfireHealth = computeEngineHealth({ ...subaru, ...presetById('misfire_coil').patch });
   assert.equal(misfireHealth.status, 'warn');
-  assert.equal(misfireHealth.alertBadge, 'ТРОИТ ДВС');
+  assert.equal(misfireHealth.alertBadge, 'MISFIRE');
   assert.ok(misfireHealth.score < 90 && misfireHealth.score > 45);
 
   const rodHealth = computeEngineHealth({ ...subaru, ...presetById('spun_bearing').patch });
   assert.equal(rodHealth.status, 'critical');
-  assert.equal(rodHealth.alertBadge, 'СТУК ДВС!');
+  assert.equal(rodHealth.alertBadge, 'ROD KNOCK!');
 
   const agonyHealth = computeEngineHealth({ ...subaru, ...presetById('impending_seize').patch });
   assert.equal(agonyHealth.status, 'critical');
-  assert.equal(agonyHealth.alertBadge, 'АВАРИЯ · КЛИН!');
+  assert.equal(agonyHealth.alertBadge, 'CRITICAL · SEIZURE!');
   assert.ok(agonyHealth.score <= 10);
 
   // 2. Misfire cylinder schedule alignment

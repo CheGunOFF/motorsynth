@@ -6,7 +6,7 @@ Thank you for your interest in contributing to **MotorSynth** (by [devcheg.com](
 
 1. Fork the repository and clone your fork locally:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/motorsynth.git
+   git clone https://github.com/CheGunOFF/motorsynth.git
    cd motorsynth
    npm install
    ```

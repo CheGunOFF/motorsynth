@@ -29,15 +29,15 @@ export const HEALTHY_DEFECTS_PATCH: EngineDefectValues = {
 export const DEFECT_PRESETS: DefectPreset[] = [
   {
     id: 'healthy',
-    label: 'Исправен',
-    shortNote: 'Все узлы в норме',
+    label: 'Healthy',
+    shortNote: 'All components normal',
     severity: 'ok',
     patch: { ...HEALTHY_DEFECTS_PATCH },
   },
   {
     id: 'misfire_coil',
-    label: 'Троит катушка',
-    shortNote: 'Пропуски зажигания + подсос',
+    label: 'Ignition Misfire',
+    shortNote: 'Dead coil pack + rough idle',
     severity: 'warn',
     patch: {
       misfireSeverity: 0.8,
@@ -50,8 +50,8 @@ export const DEFECT_PRESETS: DefectPreset[] = [
   },
   {
     id: 'spun_bearing',
-    label: 'Стук вкладыша',
-    shortNote: 'Глухой стук шатуна под газом',
+    label: 'Spun Rod Bearing',
+    shortNote: 'Heavy metallic rod knock under load',
     severity: 'critical',
     patch: {
       misfireSeverity: 0.15,
@@ -64,8 +64,8 @@ export const DEFECT_PRESETS: DefectPreset[] = [
   },
   {
     id: 'beater_car',
-    label: 'Убитый мотор',
-    shortNote: 'Свист ремня, цокот, дыра в выхлопе',
+    label: 'Worn-Out Motor',
+    shortNote: 'Belt squeal, lifter tick, exhaust leak',
     severity: 'warn',
     patch: {
       misfireSeverity: 0.55,
@@ -78,8 +78,8 @@ export const DEFECT_PRESETS: DefectPreset[] = [
   },
   {
     id: 'impending_seize',
-    label: 'Скоро клин! (Агония)',
-    shortNote: 'Стук, сухой скрежет, перегрев',
+    label: 'Impending Seizure!',
+    shortNote: 'Rod knock, dry grind, overheating',
     severity: 'critical',
     patch: {
       misfireSeverity: 0.85,
@@ -143,19 +143,19 @@ export function computeEngineHealth(cfg: Partial<EngineConfig>): EngineHealthRep
   let alertBadge = 'CHECK ENGINE';
   let alertKey: DefectAlertKey = 'checkEngine';
   if (d.bearingGrind >= 0.65 && d.rodKnock >= 0.65) {
-    alertBadge = 'АВАРИЯ · КЛИН!';
+    alertBadge = 'CRITICAL · SEIZURE!';
     alertKey = 'seize';
   } else if (d.rodKnock >= 0.45) {
-    alertBadge = 'СТУК ДВС!';
+    alertBadge = 'ROD KNOCK!';
     alertKey = 'rodKnock';
   } else if (d.bearingGrind >= 0.5) {
-    alertBadge = 'СУХОЕ ТРЕНИЕ!';
+    alertBadge = 'DRY GRIND!';
     alertKey = 'dryGrind';
   } else if (d.misfireSeverity >= 0.4) {
-    alertBadge = 'ТРОИТ ДВС';
+    alertBadge = 'MISFIRE';
     alertKey = 'misfire';
   } else if (d.exhaustLeak >= 0.5) {
-    alertBadge = 'ПРОБИТ ВЫХЛОП';
+    alertBadge = 'EXHAUST LEAK';
     alertKey = 'exhaustLeak';
   }
 
