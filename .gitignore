@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build & coverage outputs
+dist/
+build/
+coverage/
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.local
+.env*.local
+.env*
+!.env.example
+
+# Local logs & test artifacts
+.playwright-cli/
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+
+# Hosting environment manifest (not used by the app)
+metadata.json

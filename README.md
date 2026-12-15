@@ -1,11 +1,122 @@
-<div align="center">
+# MotorSynth — Physical ICE Engine Sound & RPM Synthesizer
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+[![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
+[![Author](https://img.shields.io/badge/Author-devcheg.com-111827.svg)](https://devcheg.com)
+[![Languages](https://img.shields.io/badge/Languages-10-2563EB.svg)](#key-features)
 
-  <h1>Built with AI Studio</h2>
+![MotorSynth Tachometer, Side-Profile Dyno, and Cylinder Kinematics](./docs/preview.png)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+**MotorSynth** (by [devcheg.com](https://devcheg.com)) is an interactive, physics-driven internal combustion engine (ICE) sound synthesizer, virtual dyno & acceleration bench, Sound Seed studio, and lossless game-audio exporter built with React, TypeScript, Express, and Web Audio `AudioWorklet`.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+---
 
-</div>
+## Key Features
+
+- **Real-Time Physical Engine DSP**: Per-cylinder firing schedules, primary header runner delays (including unequal-length Subaru UEL boxer rumble), exhaust waveguides, asymmetric shockwave saturation, forced induction (turbo spool, BOV flutter, supercharger whine), multi-stage starter motor synthesis, and ignition/fuel/soft rev limiters.
+- **33 Real-World Engine & Machinery Presets**: Iconic production & motorsport engines (Ford Mustang GT 5.0 Coyote & Shelby GT350 Voodoo, Subaru WRX STI EJ257, Mercedes-AMG C63 M156 & E63 M177, BMW M3 E46 S54 / M4 S58 / M5 E60 V10, Porsche 911 GT3, Nissan GT-R RB26/VR38, Dodge Hellcat, Audi RS, Ferrari, Lamborghini, Mazda RX-7 13B Rotary) plus monster trucks, farm tractors, heavy crawler bulldozers, 2-stroke chainsaw, moped, and gas generator.
+- **Sound Lab & Voiceprint Morphing**: Blend any two real-world engine voiceprints (`A ↔ B`), shape 3-band EQ (Sub Bass, Mid Growl, Metallic Rasp), sub-harmonic rumble, exhaust rip, saturation, and formant pitch shift, or invent new motors with 3 procedural randomizers.
+- **Engine Defects & Failure Diagnostics**: Simulate ignition misfire, rod / spun bearing knock, valvetrain lifter tick & timing chain rattle, serpentine belt squeal, blown exhaust leak, and dry bearing seizure grind — coupled with realistic torque loss, overheating, smoke, and Check Engine warnings.
+- **Virtual Dyno & Side-Profile Road Bench**: Real-time tachometer, animated cylinder kinematics & firing order, live FFT exhaust spectrum analyzer, manual dyno load bench, and multi-gear road acceleration simulator with side-profile vehicle motion.
+- **10 Languages Built-In**: English (default), French, Russian, Spanish, German, Chinese, Japanese, Portuguese, Italian, and Korean.
+- **Game Audio Export**: Render phase-locked seamless RPM loop packs (`.ZIP` + JSON manifest tailored for Unity, Unreal Engine, Godot, FMOD, and Wwise), single RPM loops, dyno sweeps, full acceleration runs, and rev-limiter clips as 16-bit or 24-bit `.WAV`.
+
+---
+
+## Sound Seeds (`MS1-...`)
+
+![MotorSynth Exhaust Spectrum Analyzer and Sound Seed Studio](./docs/sound-seed.png)
+
+Every engine configuration — including cylinder layout, redline, exhaust, turbo, Sound Lab EQ, voiceprint morphing, and active mechanical defects — is encoded live into a compact, checksummed **Sound Seed** string (`MS1-...`).
+
+- **Exact DNA Seeds (`MS1-...`)**: Save, copy, or share a seed to reproduce the exact same sound anywhere.
+- **Deterministic Generator Seeds**: Paste any short code (`MS-7K4P-9X2M`), word (`drift-king`), or number (`42069`) to deterministically generate and replay the exact same custom engine every time.
+- **Shareable URL Parameters**:
+  - `?seed=MS1-...` or `?seed=drift-king` — loads the sound seed automatically on open.
+  - `?lang=en` (`fr`, `ru`, `es`, `de`, `zh`, `ja`, `pt`, `it`, `ko`) — opens the interface directly in the selected language.
+- **Local Saved Library**: Save favorite custom seeds in the browser (`localStorage`) for one-click replay, copy, or deletion.
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **Node.js 20+** and **npm**
+
+### Install & Run Locally
+
+```bash
+git clone https://github.com/YOUR_USERNAME/motorsynth.git
+cd motorsynth
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000` in your browser.
+
+### Available Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Express + Vite development server on port `3000` |
+| `npm run build` | Build the production frontend bundle into `dist/` |
+| `npm start` | Start the production Express server (`node server.ts`) |
+| `npm run lint` | Run strict TypeScript typechecking (`tsc --noEmit`) |
+| `npx tsx --test src/engine/engine.test.ts` | Run the full deterministic DSP, physics, Sound Seed, API, and i18n unit test suite |
+
+---
+
+## REST API & Automation / MCP Integration
+
+MotorSynth exposes a built-in HTTP REST API and an **MCP (Model Context Protocol) JSON-RPC 2.0** endpoint so game pipelines, build scripts, and external automation tools can inspect presets and synthesize `.WAV` / `.ZIP` / Base64 JSON audio headlessly.
+
+### Endpoints
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/presets` | List all 33 engine presets with acoustic & mechanical metadata |
+| `GET` / `POST` | `/api/render` | Synthesize audio (`format=wav`, `zip`, or `json`) from a `preset` or `seed` |
+| `POST` | `/api/batch` | Batch-render multiple engine clips into a single `.ZIP` archive or JSON payload |
+| `POST` | `/api/mcp` | MCP JSON-RPC 2.0 server (`initialize`, `tools/list`, `tools/call`) |
+| `GET` | `/api/openapi.json` | OpenAPI 3.1 specification |
+| `GET` | `/api/tools.json` | Standard JSON function-calling / tool schema definitions |
+| `GET` | `/api/llms.txt` | Compact plain-text API reference for CLI tools and integrations |
+
+### Examples
+
+Render a seamless loop from a real-world preset:
+
+```bash
+curl "http://localhost:3000/api/render?preset=subaru-wrx-sti&mode=single_loop&rpm=3500&load=0.8&durationSec=1.2&format=wav" -o subaru_3500rpm.wav
+```
+
+Render directly from a Sound Seed (`MS1-...` or custom phrase):
+
+```bash
+curl "http://localhost:3000/api/render?seed=drift-king&mode=single_loop&rpm=4500&durationSec=1.0&format=wav" -o drift_king.wav
+```
+
+A programmatic browser bridge is also exposed via `window.MotorSynthAPI` (`getSeed()`, `loadSeed(seed, autoPlay?)`, `listPresets()`, `getConfig()`, and endpoint discovery).
+
+---
+
+## Contributing & Security
+
+- Contributions are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines on adding presets, translations, and running tests.
+- To report a security vulnerability, please follow [SECURITY.md](./SECURITY.md) or email **contact.devcheg@gmail.com**.
+
+---
+
+## License & Attribution
+
+This project is licensed under the **MIT License** — see the [LICENSE](./LICENSE) file for full details.
+
+- **Free for personal, educational, and commercial use**: You may use, modify, distribute, and integrate MotorSynth into commercial games, apps, and products.
+- **Attribution required**: You must preserve the copyright notice (`Copyright (c) 2026 devcheg.com (https://devcheg.com)`) and credit **devcheg.com** in copies, distributions, or commercial products using this software.
+- **Generated audio files**: `.WAV` and `.ZIP` audio packs rendered by MotorSynth are free to use in personal and commercial projects.
+
+### Ready-to-Copy Commercial Credit Line
+
+> Engine sound synthesis powered by **MotorSynth** by [devcheg.com](https://devcheg.com) (MIT License).
+
+For licensing questions or inquiries, contact **contact.devcheg@gmail.com**.
