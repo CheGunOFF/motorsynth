@@ -22,6 +22,9 @@ export interface PhysicsState {
   zeroToHundredSec: number | null;
   launchControlActive: boolean;
   backfireEventStrength: number; // consumed by audio controller each frame
+  effectiveThrottle: number; // smoothed throttle plate position with ECU dashpot lag (0..1)
+  effectiveTorqueNm: number; // smoothed delivered engine torque (Nm) accounting for inertia/ramp
+  overrunIntensity: number; // 0..1 off-throttle compression/engine-braking acoustic load
 }
 
 export function createInitialPhysicsState(config: EngineConfig): PhysicsState {
@@ -47,6 +50,9 @@ export function createInitialPhysicsState(config: EngineConfig): PhysicsState {
     zeroToHundredSec: null,
     launchControlActive: false,
     backfireEventStrength: 0,
+    effectiveThrottle: 0,
+    effectiveTorqueNm: 0,
+    overrunIntensity: 0,
   };
 }
 
@@ -74,13 +80,22 @@ export function calculateEngineTorqueNm(config: EngineConfig, rpm: number, throt
   const mechDrag = Math.max(0, Math.min(1, (config.rodKnock ?? 0) * 0.5 + (config.bearingGrind ?? 0) * 0.65));
   const defectTorqueMult = (1 - misfire * 0.34) * (1 - mechDrag * 0.22);
 
-  // Engine braking (negative torque) when off throttle above idle
-  if (throttle < 0.03 && rpm > config.idleRpm + 120) {
-    const braking = -(0.12 + 0.16 * (rpm / config.redlineRpm) + mechDrag * 0.16) * config.peakTorqueNm * 0.32;
-    return braking;
+  const positiveTorque = baseTorque * throttle * boostFactor * defectTorqueMult;
+
+  // Smooth transition between engine braking (pumping/compression drag) and combustion torque
+  const canBrake = rpm > config.idleRpm + 80;
+  const brakeBlendZone = 0.06;
+  if (canBrake && throttle < brakeBlendZone) {
+    const rpmRatio = Math.max(0, Math.min(1.2, rpm / Math.max(1800, config.redlineRpm)));
+    const dieselComp = config.isDiesel ? 1.28 : 1.0;
+    const brakingTorque =
+      -(0.1 + 0.19 * rpmRatio + mechDrag * 0.16) * config.peakTorqueNm * 0.3 * dieselComp;
+    const rawT = Math.max(0, Math.min(1, throttle / brakeBlendZone));
+    const smoothT = rawT * rawT * (3 - 2 * rawT);
+    return brakingTorque * (1 - smoothT) + positiveTorque * smoothT;
   }
 
-  return baseTorque * throttle * boostFactor * defectTorqueMult;
+  return positiveTorque;
 }
 
 export function calculatePowerHp(torqueNm: number, rpm: number): number {
@@ -111,7 +126,13 @@ export function stepEnginePhysics(
   roadSettings: RoadSimSettings,
   dt: number
 ): PhysicsState {
-  const s: PhysicsState = { ...prev, backfireEventStrength: 0 };
+  const s: PhysicsState = {
+    ...prev,
+    backfireEventStrength: 0,
+    effectiveThrottle: prev.effectiveThrottle ?? prev.throttle,
+    effectiveTorqueNm: prev.effectiveTorqueNm ?? 0,
+    overrunIntensity: prev.overrunIntensity ?? 0,
+  };
   const clampedDt = Math.min(0.05, Math.max(0.001, dt));
 
   // 1. Realistic Starter Cranking State Machine (compression lugging + engine-class timing + cold-start catch)
@@ -124,39 +145,54 @@ export function stepEnginePhysics(
     s.crankTimerSec += clampedDt;
     const isSmallPull = config.layout === 'two_stroke' || (config.cylinders === 1 && config.displacementL < 0.6);
     const isHeavyDiesel = config.isDiesel && (config.displacementL >= 3.0 || config.presetGroup === 'heavy');
-    const baseDuration = isSmallPull ? 0.48 : isHeavyDiesel ? 1.32 : config.displacementL >= 4.5 ? 0.96 : 0.84;
-    const crankDuration = baseDuration + misfire * 0.28 + wornDrag * 0.24;
+    const isHighRevRace = config.redlineRpm >= 11000 || config.layout === 'rotary';
+    const baseDuration = isSmallPull
+      ? 0.48
+      : isHeavyDiesel
+        ? 1.38
+        : isHighRevRace
+          ? 0.72
+          : config.displacementL >= 4.5
+            ? 1.02
+            : 0.88;
+    const crankDuration = baseDuration + misfire * 0.3 + wornDrag * 0.26;
 
     const baseCrankRpm = isSmallPull
       ? 420
       : isHeavyDiesel
-        ? 165
-        : config.displacementL >= 4.8
-          ? 220
-          : 255;
+        ? 158
+        : isHighRevRace
+          ? 340
+          : config.displacementL >= 4.8
+            ? 215
+            : 250;
 
     // Compression strokes resist the starter before TDC and release after TDC -> authentic "vzhik-vzhik-vzhik" RPM ripple!
     const cycleDeg = config.layout === 'two_stroke' || config.layout === 'rotary' ? 360 : 720;
     const compEventsPerRev = Math.max(1, (config.cylinders * 360) / cycleDeg);
     const compPhase = (s.crankAngleDeg * (Math.PI / 180)) * compEventsPerRev;
-    const lugDepth = isHeavyDiesel ? 0.38 : isSmallPull ? 0.24 : 0.28;
+    const lugDepth = isHeavyDiesel ? 0.42 : isSmallPull ? 0.24 : isHighRevRace ? 0.2 : 0.32;
     const compressionRipple = 1 - lugDepth * Math.sin(compPhase);
 
-    // Final 20% of cranking: first cylinder catches and kicks crank speed upward into startup flare
+    // Subtle static-friction ramp at turn-in + early single-cylinder cough/stumble before full catch
     const progress = s.crankTimerSec / crankDuration;
-    const catchKick = progress > 0.8 ? (progress - 0.8) / 0.2 : 0;
-    const rampIn = Math.min(1, s.crankTimerSec / 0.08);
-    const targetCrankRpm = baseCrankRpm * rampIn * compressionRipple + catchKick * (config.idleRpm * 0.62);
+    const rampIn = Math.min(1, s.crankTimerSec / 0.11);
+    const coughWindow = Math.exp(-Math.pow((progress - 0.66) / 0.08, 2));
+    const coughKick = isSmallPull ? 0 : coughWindow * (isHeavyDiesel ? 0.26 : 0.34);
+    const catchKick = progress > 0.82 ? Math.pow((progress - 0.82) / 0.18, 1.3) : 0;
+    const targetCrankRpm =
+      baseCrankRpm * rampIn * (0.86 + 0.18 * Math.min(1, progress * 1.4)) * compressionRipple +
+      (coughKick * 0.45 + catchKick) * (config.idleRpm * 0.68);
 
-    s.rpm += (targetCrankRpm - s.rpm) * Math.min(1, 24 * clampedDt);
+    s.rpm += (targetCrankRpm - s.rpm) * Math.min(1, 22 * clampedDt);
     s.crankAngleDeg = (s.crankAngleDeg + (Math.max(40, s.rpm) / 60) * 360 * clampedDt) % cycleDeg;
 
     if (s.crankTimerSec >= crankDuration) {
       s.cranking = false;
       s.running = true;
-      const flareMult = isHeavyDiesel ? 1.38 : isSmallPull ? 1.48 : 1.82;
+      const flareMult = isHeavyDiesel ? 1.42 : isSmallPull ? 1.52 : isHighRevRace ? 1.65 : 1.92;
       s.rpm = Math.min(config.redlineRpm * 0.62, config.idleRpm * flareMult);
-      s.exhaustTempC = 280;
+      s.exhaustTempC = 285;
     }
     return s;
   }
@@ -168,6 +204,9 @@ export function stepEnginePhysics(
     s.limiterActive = false;
     s.accelRunActive = false;
     s.exhaustTempC = Math.max(90, s.exhaustTempC - 25 * clampedDt);
+    s.effectiveThrottle += (0 - s.effectiveThrottle) * Math.min(1, 8 * clampedDt);
+    s.effectiveTorqueNm += (0 - s.effectiveTorqueNm) * Math.min(1, 8 * clampedDt);
+    s.overrunIntensity = 0;
     return s;
   }
 
@@ -175,11 +214,52 @@ export function stepEnginePhysics(
   if (s.upshiftCutSec > 0) s.upshiftCutSec = Math.max(0, s.upshiftCutSec - clampedDt);
 
   // Auto acceleration run drives 100% throttle automatically
-  const activeThrottle = s.accelRunActive ? 1.0 : s.upshiftCutSec > 0 ? 0.0 : s.throttle;
+  const commandedThrottle = s.accelRunActive ? 1.0 : s.upshiftCutSec > 0 ? 0.0 : s.throttle;
   const inertia = Math.max(0.14, Math.min(1.0, config.flywheelInertia));
+  const dispInertiaMult = Math.max(
+    0.72,
+    Math.min(1.55, Math.pow(Math.max(0.2, config.displacementL) / 2.5, 0.22))
+  );
+  const effectiveInertia = inertia * dispInertiaMult;
   const rpmNorm = Math.max(0, Math.min(1.2, s.rpm / Math.max(2000, config.redlineRpm)));
 
-  // 2. Boost Pressure Dynamics (Turbo spool lag vs Supercharger instant)
+  // Real-world asymmetric throttle plate actuator + ECU dashpot closing lag
+  // Opening is crisp; closing tapers smoothly so lifting off never feels like a hard cut.
+  const openRate = (24 - inertia * 10) / Math.pow(dispInertiaMult, 0.55);
+  const lowThrottleCushion = s.effectiveThrottle < 0.28 ? 0.68 : 1.0;
+  const closeRate =
+    s.upshiftCutSec > 0
+      ? 28
+      : ((5.6 - inertia * 2.4) / Math.pow(dispInertiaMult, 0.5)) *
+        (config.isDiesel ? 0.85 : 1.0) *
+        lowThrottleCushion;
+  const thrAlpha = 1 - Math.exp(-(commandedThrottle > s.effectiveThrottle ? openRate : closeRate) * clampedDt);
+  s.effectiveThrottle = Math.max(0, Math.min(1, s.effectiveThrottle + (commandedThrottle - s.effectiveThrottle) * thrAlpha));
+  const activeThrottle = s.effectiveThrottle;
+
+  // Detect sharp lift-off at speed/high RPM for organic overrun exhaust pop
+  if (
+    prev.throttle > 0.48 &&
+    s.throttle < 0.14 &&
+    s.upshiftCutSec <= 0 &&
+    s.shiftCooldownSec <= 0 &&
+    rpmNorm > 0.42 &&
+    !config.isDiesel &&
+    config.popsAndBangs > 0.35
+  ) {
+    s.backfireEventStrength = Math.max(s.backfireEventStrength, 0.36 + config.popsAndBangs * 0.44);
+  }
+
+  // Normalized engine torque curve factor (gives realistic mid-range pull & top-end taper)
+  const peakRpm = config.peakTorqueRpm;
+  const spread = Math.max(1200, config.redlineRpm * 0.55);
+  const torqueDiff = (s.rpm - peakRpm) / spread;
+  const torqueCurveShape =
+    torqueDiff < 0
+      ? Math.exp(-0.5 * torqueDiff * torqueDiff * 0.95)
+      : Math.exp(-0.5 * torqueDiff * torqueDiff * 1.15);
+
+  // 2. Boost Pressure Dynamics (Turbo spool lag vs Supercharger vs smoothed NA manifold vacuum)
   if (config.inductionType === 'turbo') {
     const fuelCutActive = s.limiterActive && config.limiterType === 'fuel';
     const exhaustEnergy =
@@ -188,17 +268,36 @@ export function stepEnginePhysics(
       (0.45 + s.manualLoad * 0.55) *
       (fuelCutActive ? 0.32 : 1.0);
     const targetBoost =
-      activeThrottle > 0.12
+      activeThrottle > 0.1
         ? -0.35 + (config.boostMaxBar + 0.35) * Math.min(1, exhaustEnergy * 1.45)
         : -0.65;
-    const spoolRate = targetBoost > s.boostBar ? 2.4 + rpmNorm * 2.8 : 7.5;
-    s.boostBar += (targetBoost - s.boostBar) * Math.min(1, spoolRate * clampedDt);
+    const spoolRate = targetBoost > s.boostBar ? 2.4 + rpmNorm * 2.8 : 5.2;
+    s.boostBar += (targetBoost - s.boostBar) * (1 - Math.exp(-spoolRate * clampedDt));
   } else if (config.inductionType === 'supercharger') {
     const targetBoost = activeThrottle > 0.08 ? config.boostMaxBar * (0.2 + 0.8 * rpmNorm) * activeThrottle : -0.4;
-    s.boostBar += (targetBoost - s.boostBar) * Math.min(1, 14 * clampedDt);
+    s.boostBar += (targetBoost - s.boostBar) * (1 - Math.exp(-12 * clampedDt));
   } else {
-    s.boostBar = -0.55 * (1 - activeThrottle);
+    const targetVacuum = -0.55 * (1 - activeThrottle);
+    s.boostBar += (targetVacuum - s.boostBar) * (1 - Math.exp(-8.5 * clampedDt));
   }
+
+  // Smooth delivered torque (combustion pressure & drivetrain elasticity)
+  const rawTargetTorque = s.limiterActive
+    ? config.limiterType === 'fuel'
+      ? -config.peakTorqueNm * 0.28
+      : 0
+    : calculateEngineTorqueNm(config, s.rpm, activeThrottle, Math.max(0, s.boostBar));
+  const torqueRiseRate = (14.5 - inertia * 6.5) / Math.pow(dispInertiaMult, 0.45);
+  const torqueFallRate = (6.8 - inertia * 2.4) / Math.pow(dispInertiaMult, 0.45);
+  const trqAlpha =
+    1 - Math.exp(-(rawTargetTorque > s.effectiveTorqueNm ? torqueRiseRate : torqueFallRate) * clampedDt);
+  s.effectiveTorqueNm += (rawTargetTorque - s.effectiveTorqueNm) * trqAlpha;
+
+  // Off-throttle engine braking / overrun intensity (drives exhaust resonance & pumping audio)
+  s.overrunIntensity = Math.max(
+    0,
+    Math.min(1, (1 - commandedThrottle) * Math.max(0, (rpmNorm - 0.14) / 0.62))
+  );
 
   // 3. Launch Control Check
   const isLaunching = s.launchControlActive && simMode === 'road_accel' && s.speedMs < 0.8 && activeThrottle > 0.65;
@@ -222,11 +321,25 @@ export function stepEnginePhysics(
 
   // 5. Mode-Specific RPM & Speed Integration
   if (simMode === 'dyno_manual' || s.gear === 0 || s.clutch > 0.6 || isLaunching) {
-    // Free-rev or Manual Dyno Load Brake simulation
+    // Free-rev or Manual Dyno Load Brake simulation with realistic rotational inertia & pumping curve
     const loadDrag = s.manualLoad * 0.72 + wornDrag * 0.26;
+    const torqueBandMult = 0.6 + 0.56 * torqueCurveShape;
     const maxAccelRate =
-      (9800 / (0.42 + inertia * 1.45)) * (1 - Math.min(0.84, loadDrag * 0.68)) * (1 - misfire * 0.28);
-    const decelRate = (3800 / (0.45 + inertia * 1.3)) * (1 + s.manualLoad * 0.9 + wornDrag * 0.55);
+      (9800 / (0.42 + effectiveInertia * 1.42)) *
+      torqueBandMult *
+      (1 - Math.min(0.84, loadDrag * 0.68)) *
+      (1 - misfire * 0.28);
+
+    // Real engines decelerate briskly near redline (pumping & windage losses), then float slowly near idle!
+    const rpmDragCurve = 0.3 + 1.18 * Math.pow(Math.min(1.2, rpmNorm), 1.32);
+    const idleGap = Math.max(0, s.rpm - config.idleRpm);
+    const idleGovernorCushion = Math.max(0.28, Math.min(1, idleGap / 1150));
+    const dieselCompDrag = config.isDiesel ? 1.12 : 1.0;
+    const baseDecelRate =
+      (3100 / (0.48 + effectiveInertia * 1.48)) *
+      (1 + s.manualLoad * 0.68 + wornDrag * 0.55) *
+      dieselCompDrag;
+    const decelRate = baseDecelRate * rpmDragCurve * idleGovernorCushion;
 
     if (s.limiterActive) {
       if (config.limiterType === 'fuel') {
@@ -243,13 +356,17 @@ export function stepEnginePhysics(
         const holdTarget = effectiveRedline - 15;
         s.rpm += (holdTarget - s.rpm) * Math.min(1, 18 * clampedDt);
       }
-    } else if (activeThrottle > 0.03) {
+    } else if (activeThrottle > 0.035) {
       const targetFreeRpm =
         config.idleRpm + (effectiveRedline + 300 - config.idleRpm) * activeThrottle * (1 - wornDrag * 0.14);
-      if (s.rpm < targetFreeRpm) {
-        s.rpm += maxAccelRate * Math.pow(activeThrottle, 0.85) * clampedDt;
+      const err = targetFreeRpm - s.rpm;
+      if (err > 0) {
+        const taper = Math.max(0.22, Math.min(1, err / 550));
+        s.rpm += maxAccelRate * Math.pow(activeThrottle, 0.85) * taper * clampedDt;
       } else {
-        s.rpm -= decelRate * 0.55 * clampedDt;
+        // Dashpot residual throttle softens initial lift-off transition smoothly
+        const coastBlend = Math.min(1, Math.abs(err) / 1400);
+        s.rpm -= decelRate * (0.36 + 0.64 * coastBlend) * (1 - activeThrottle * 0.45) * clampedDt;
       }
     } else {
       // Return smoothly to idle with realistic idle governor (stumbles when misfiring!)
@@ -276,11 +393,7 @@ export function stepEnginePhysics(
     const wheelRadius = 0.33;
     const mass = Math.max(150, roadSettings.vehicleMassKg || config.vehicleMassKg);
 
-    const engineTorque = s.limiterActive
-      ? config.limiterType === 'fuel'
-        ? -config.peakTorqueNm * 0.28
-        : 0
-      : calculateEngineTorqueNm(config, s.rpm, activeThrottle, Math.max(0, s.boostBar));
+    const engineTorque = s.effectiveTorqueNm;
 
     // Wheel tractive force capped by realistic street/sport tire grip (~1.08g)
     const drivetrainEff = 0.88;
@@ -327,9 +440,16 @@ export function stepEnginePhysics(
       }
     }
 
-    // Compute real acoustic load (0..1) from throttle + hill/dyno resistance!
+    // Compute real acoustic load (0..1) from throttle + hill/dyno resistance + high-RPM overrun pumping!
     const hillStress = Math.max(0, (roadSettings.roadGradePct || 0) / 18) + (roadSettings.dynoBrakeLoad || 0) * 0.65;
-    s.manualLoad = Math.max(0.08, Math.min(1.0, activeThrottle * (0.62 + hillStress * 0.55)));
+    const poweredLoad = activeThrottle * (0.62 + hillStress * 0.55);
+    const overrunPumpingLoad =
+      (1 - activeThrottle) *
+      Math.min(0.46, 0.06 + Math.pow(rpmNorm, 0.88) * 0.38) *
+      (config.isDiesel ? 1.15 : 1.0);
+    const targetLoad = Math.max(0.08, Math.min(1.0, poweredLoad + overrunPumpingLoad));
+    const loadRate = targetLoad > s.manualLoad ? 12.0 : 3.8;
+    s.manualLoad += (targetLoad - s.manualLoad) * (1 - Math.exp(-loadRate * clampedDt));
 
     // Track 0–100 km/h sprint timer during acceleration runs
     if (s.accelRunActive) {

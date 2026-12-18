@@ -33,6 +33,7 @@ import {
   getVehicleSilhouette,
 } from './vehicleProfile';
 import {
+  extractConstraintsFromConfig,
   generateRandomHybridEngine,
   generateWildExperimentalEngine,
   randomizeSoundTone,
@@ -1372,6 +1373,199 @@ test('i18n covers 10 languages with English default and complete zero-Cyrillic E
     assert.ok(!cyrillicRe.test(frLoc.name), `Cyrillic in FR preset name ${preset.id}: ${frLoc.name}`);
     assert.ok(!cyrillicRe.test(frLoc.category), `Cyrillic in FR preset category ${preset.id}: ${frLoc.category}`);
   }
+});
+
+test('Sound Lab generator strictly honors type, fuel, layout, cylinder, displacement, and induction constraints', () => {
+  const makeRng = (seed: number) => {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  };
+  const base = ENGINE_PRESETS[0];
+
+  // 1. Locked 3.0L V6 diesel car across multiple seeds (both Hybrid and Wild)
+  const v6DieselLock = {
+    category: 'auto' as const,
+    fuel: 'diesel' as const,
+    layoutGroup: 'v' as const,
+    cylinders: 6,
+    displacementL: 3.0,
+    induction: 'turbo' as const,
+  };
+  const hybridNames = new Set<string>();
+  for (const seed of [11, 22, 33, 44]) {
+    const rng = makeRng(seed);
+    const hyb = generateRandomHybridEngine(base, rng, v6DieselLock);
+    const wild = generateWildExperimentalEngine(base, rng, v6DieselLock);
+    hybridNames.add(hyb.name);
+
+    for (const eng of [hyb, wild]) {
+      assert.equal(eng.presetGroup, 'auto');
+      assert.equal(eng.isDiesel, true);
+      assert.equal(eng.cylinders, 6);
+      assert.equal(eng.displacementL, 3.0);
+      assert.equal(eng.inductionType, 'turbo');
+      assert.ok(eng.boostMaxBar > 0);
+      assert.ok(['v_crossplane', 'v_flatplane', 'v60'].includes(eng.layout), `Unexpected layout ${eng.layout}`);
+      assert.ok(eng.redlineRpm >= 2400 && eng.redlineRpm <= 4900, `Diesel redline out of range: ${eng.redlineRpm}`);
+      assert.equal(eng.popsAndBangs, 0);
+
+      // Synthesize a quick sample block to confirm finite, audible output
+      const core = new EngineDspCore(22050, eng);
+      core.setState({ running: true, rpm: 2200, throttle: 0.8, load: 0.75, boostBar: 1.0, masterGain: 0.85 });
+      let sq = 0;
+      for (let i = 0; i < 1024; i++) {
+        const s = core.processSample();
+        assert.ok(Number.isFinite(s));
+        sq += s * s;
+      }
+      assert.ok(Math.sqrt(sq / 1024) > 0.02);
+    }
+  }
+  assert.ok(hybridNames.size >= 2, 'Constrained 3.0L V6 diesel generator should produce varied sounds across seeds');
+
+  // 2. Tractor category locks heavy diesel low-RPM mechanics and renders tractor silhouette
+  const tractorHyb = generateRandomHybridEngine(base, makeRng(77), { category: 'tractor' });
+  const tractorWild = generateWildExperimentalEngine(base, makeRng(88), { category: 'tractor' });
+  for (const tr of [tractorHyb, tractorWild]) {
+    assert.equal(tr.presetGroup, 'heavy');
+    assert.equal(tr.isDiesel, true);
+    assert.ok(tr.redlineRpm <= 2700, `Tractor redline too high: ${tr.redlineRpm}`);
+    assert.ok(tr.flywheelInertia >= 0.75, `Tractor flywheel too light: ${tr.flywheelInertia}`);
+    assert.equal(getVehicleSilhouette(tr), 'tractor');
+  }
+
+  // 3. Random tone keeps popsAndBangs = 0 for diesel engines
+  const dieselTone = randomizeSoundTone(tractorHyb, makeRng(55));
+  assert.equal(dieselTone.popsAndBangs, 0);
+
+  // 4. extractConstraintsFromConfig extracts accurate filters from current preset
+  const tractorPreset = ENGINE_PRESETS.find((p) => p.id === 'tractor-classic')!;
+  const extracted = extractConstraintsFromConfig(tractorPreset);
+  assert.equal(extracted.category, 'tractor');
+  assert.equal(extracted.fuel, 'diesel');
+  assert.equal(extracted.cylinders, tractorPreset.cylinders);
+});
+
+test('realistic inertia, throttle dashpot lag, torque ramp, and audible overrun continuity', () => {
+  const sport = ENGINE_PRESETS.find((p) => p.id === 'bmw-m4-s58')!;
+  const diesel = ENGINE_PRESETS.find((p) => p.id === 'tractor-classic')!;
+  const road = {
+    vehicleMassKg: 1650,
+    roadGradePct: 0,
+    dynoBrakeLoad: 0,
+    autoShift: true,
+    launchRpm: 3500,
+  };
+
+  // 1. Throttle dashpot closes smoothly instead of snapping to 0 in one frame
+  let lift = createInitialPhysicsState(sport);
+  lift.running = true;
+  lift.rpm = 5200;
+  lift.throttle = 1.0;
+  lift.effectiveThrottle = 1.0;
+  lift.effectiveTorqueNm = calculateEngineTorqueNm(sport, 5200, 1.0, 0.8);
+  lift.manualLoad = 0.25;
+  lift.throttle = 0.0;
+  const after1Frame = stepEnginePhysics(lift, sport, 'dyno_manual', road, 1 / 60);
+  assert.ok(after1Frame.effectiveThrottle > 0.7, `Throttle snapped too hard: ${after1Frame.effectiveThrottle}`);
+  assert.ok(after1Frame.effectiveTorqueNm > 0, `Torque snapped negative instantly: ${after1Frame.effectiveTorqueNm}`);
+  assert.ok(after1Frame.overrunIntensity > 0.6, `Overrun intensity missing on high-RPM lift-off: ${after1Frame.overrunIntensity}`);
+
+  // 2. Smooth RPM coast-down: faster near high RPM, gentler cushion near idle
+  let decel = { ...after1Frame };
+  let rpmDropHigh = 0;
+  let rpmDropLow = 0;
+  for (let i = 0; i < 60; i++) {
+    const prevRpm = decel.rpm;
+    decel = stepEnginePhysics(decel, sport, 'dyno_manual', road, 1 / 60);
+    if (i >= 10 && i < 20) rpmDropHigh += prevRpm - decel.rpm;
+    if (decel.rpm > sport.idleRpm + 250 && decel.rpm < sport.idleRpm + 900) {
+      rpmDropLow = Math.max(rpmDropLow, (prevRpm - decel.rpm) * 60);
+    }
+  }
+  assert.ok(decel.rpm < 5200, 'RPM should decay after lift-off');
+  assert.ok(rpmDropHigh > 100, `High-RPM decel too flat: ${rpmDropHigh}`);
+  assert.ok(rpmDropLow < (rpmDropHigh / 10) * 60 * 0.95, `Idle cushion should slow decay near idle: low=${rpmDropLow}, high=${(rpmDropHigh / 10) * 60}`);
+
+  // 3. Heavy flywheel diesel decays markedly slower than lightweight sport engine at equal relative RPM
+  let sLight = createInitialPhysicsState(sport);
+  sLight.running = true;
+  sLight.rpm = sport.redlineRpm * 0.75;
+  sLight.throttle = 0;
+  sLight.effectiveThrottle = 0;
+  sLight.manualLoad = 0.2;
+
+  let sHeavy = createInitialPhysicsState(diesel);
+  sHeavy.running = true;
+  sHeavy.rpm = diesel.redlineRpm * 0.75;
+  sHeavy.throttle = 0;
+  sHeavy.effectiveThrottle = 0;
+  sHeavy.manualLoad = 0.2;
+
+  for (let i = 0; i < 30; i++) {
+    sLight = stepEnginePhysics(sLight, sport, 'dyno_manual', road, 1 / 60);
+    sHeavy = stepEnginePhysics(sHeavy, diesel, 'dyno_manual', road, 1 / 60);
+  }
+  const lightDrop = sport.redlineRpm * 0.75 - sLight.rpm;
+  const heavyDrop = diesel.redlineRpm * 0.75 - sHeavy.rpm;
+  assert.ok(lightDrop > heavyDrop * 1.4, `Light engine should drop faster: light=${lightDrop}, heavy=${heavyDrop}`);
+
+  // 4. Road-mode high-RPM lift-off keeps realistic overrun acoustic load (never collapses to 0.08)
+  let coast = createInitialPhysicsState(sport);
+  coast.running = true;
+  coast.gear = 3;
+  coast.speedMs = 36;
+  coast.rpm = 4800;
+  coast.throttle = 0;
+  coast.effectiveThrottle = 0;
+  coast.manualLoad = 0.75;
+  for (let i = 0; i < 45; i++) {
+    coast = stepEnginePhysics(coast, sport, 'road_accel', road, 1 / 60);
+  }
+  assert.ok(coast.manualLoad > 0.22, `Road-mode overrun collapsed too quiet: ${coast.manualLoad}`);
+
+  // 5. Smooth torque transition across zero throttle (no hard step discontinuity at 0.03)
+  const t00 = calculateEngineTorqueNm(sport, 4200, 0.0, 0);
+  const t02 = calculateEngineTorqueNm(sport, 4200, 0.02, 0);
+  const t04 = calculateEngineTorqueNm(sport, 4200, 0.04, 0);
+  const t06 = calculateEngineTorqueNm(sport, 4200, 0.06, 0);
+  assert.ok(t00 < 0, 'Zero throttle above idle should give engine braking');
+  assert.ok(t00 < t02 && t02 < t04 && t04 < t06, `Torque blend must be monotonic: ${t00}, ${t02}, ${t04}, ${t06}`);
+
+  // 6. DSP lift-off continuity: releasing throttle at 4500 RPM must stay full & audible (no >10 dB mute cliff!)
+  const sr = 44100;
+  const dsp = new EngineDspCore(sr, sport);
+  dsp.setState({ running: true, rpm: 4500, throttle: 1.0, load: 0.9, boostBar: 0.8, masterGain: 0.85 });
+  const pair = [0, 0];
+  let wotSq = 0;
+  const warmSamples = Math.floor(sr * 0.5);
+  for (let i = 0; i < warmSamples; i++) {
+    dsp.processStereo(pair);
+    if (i >= warmSamples - Math.floor(sr * 0.1)) {
+      wotSq += 0.5 * (pair[0] * pair[0] + pair[1] * pair[1]);
+    }
+  }
+  const wotRms = Math.sqrt(wotSq / Math.floor(sr * 0.1));
+
+  // Snap raw DSP throttle to 0 (worst case) while keeping RPM high
+  dsp.setState({ running: true, rpm: 4400, throttle: 0.0, load: 0.32, boostBar: -0.4, masterGain: 0.85 });
+  let earlyOffSq = 0;
+  let lateOffSq = 0;
+  const win = Math.floor(sr * 0.05);
+  for (let i = 0; i < win * 4; i++) {
+    dsp.processStereo(pair);
+    const e = 0.5 * (pair[0] * pair[0] + pair[1] * pair[1]);
+    if (i < win) earlyOffSq += e;
+    if (i >= win * 3) lateOffSq += e;
+  }
+  const earlyOffRms = Math.sqrt(earlyOffSq / win);
+  const lateOffRms = Math.sqrt(lateOffSq / win);
+  assert.ok(earlyOffRms > wotRms * 0.65, `Lift-off dropped abruptly in first 50ms: early=${earlyOffRms}, wot=${wotRms}`);
+  assert.ok(lateOffRms > wotRms * 0.45, `Overrun at 4400 RPM is too quiet after 200ms: late=${lateOffRms}, wot=${wotRms}`);
+  assert.ok(lateOffRms < wotRms * 1.05, `Overrun should still be softer than WOT: late=${lateOffRms}, wot=${wotRms}`);
 });
 
 

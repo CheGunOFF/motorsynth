@@ -13,6 +13,9 @@ interface VehicleRoadCanvasProps {
   telemetryRef: React.MutableRefObject<DynoTelemetry>;
   simMode: SimMode;
   roadGradePct: number;
+  brakeActive?: boolean;
+  heightClass?: string;
+  bare?: boolean;
 }
 
 interface ExhaustParticle {
@@ -227,17 +230,22 @@ export const VehicleRoadCanvas: React.FC<VehicleRoadCanvasProps> = ({
   telemetryRef,
   simMode,
   roadGradePct,
+  brakeActive = false,
+  heightClass = 'h-[130px]',
+  bare = false,
 }) => {
   const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const configRef = useRef(config);
   const simModeRef = useRef(simMode);
   const gradeRef = useRef(roadGradePct);
+  const brakeRef = useRef(brakeActive);
   const tRef = useRef(t);
 
   configRef.current = config;
   simModeRef.current = simMode;
   gradeRef.current = roadGradePct;
+  brakeRef.current = brakeActive;
   tRef.current = t;
 
   useEffect(() => {
@@ -472,7 +480,7 @@ export const VehicleRoadCanvas: React.FC<VehicleRoadCanvasProps> = ({
       ctx.save();
       ctx.translate(carCenterX, roadY + vibY + smoothedTorqueLift + faultTremor);
       ctx.rotate(smoothedPitch);
-      drawVehicleProfile(ctx, silhouette, cfg, tel, wheelAngle, chainOffset, smoothedSpeedKmh);
+      drawVehicleProfile(ctx, silhouette, cfg, tel, wheelAngle, chainOffset, smoothedSpeedKmh, brakeRef.current);
       ctx.restore();
 
       // 4. Foreground fast speed streaks (for high-speed tunnel sensation)
@@ -518,7 +526,11 @@ export const VehicleRoadCanvas: React.FC<VehicleRoadCanvasProps> = ({
   }, [telemetryRef]);
 
   return (
-    <div className="w-full h-[130px] rounded border border-[#1E2432] overflow-hidden bg-[#0A0C10]">
+    <div
+      className={`w-full ${heightClass} overflow-hidden bg-[#0A0C10] ${
+        bare ? '' : 'rounded border border-[#1E2432]'
+      }`}
+    >
       <canvas
         ref={canvasRef}
         data-testid="vehicle-road-canvas"
@@ -918,7 +930,8 @@ function drawVehicleProfile(
   tel: DynoTelemetry,
   wheelAngle: number,
   chainOffset: number,
-  speedKmh: number
+  speedKmh: number,
+  brakeActive = false
 ) {
   // Soft multi-layer ground contact shadow
   const shadowRx = silhouette === 'moto' || silhouette === 'chainsaw' || silhouette === 'generator' ? 38 : 70;
@@ -931,7 +944,7 @@ function drawVehicleProfile(
   ctx.ellipse(0, 1, shadowRx, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const isBraking = tel.running && tel.throttle < 0.05 && speedKmh > 12;
+  const isBraking = brakeActive || (tel.running && tel.throttle < 0.05 && speedKmh > 12);
 
   if (silhouette === 'monster') {
     // MONSTER TRUCK: Giant beadlock mud tires + 4-link tubular suspension + coiled shocks + sculpted metallic cab + blower/stack

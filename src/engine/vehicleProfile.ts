@@ -22,9 +22,9 @@ export function getVehicleSilhouette(config: EngineConfig): VehicleSilhouette {
   if (id.includes('bulldozer')) return 'bulldozer';
   if (id.includes('tractor')) return 'tractor';
   if (id.includes('monster')) return 'monster';
-  if (id.includes('moto') || id.includes('moped')) return 'moto';
+  if (id.includes('moto') || id.includes('moped') || id.includes('harley') || id.includes('yamaha')) return 'moto';
   if (id.includes('diesel')) return 'pickup';
-  if (id.includes('v10') || id.includes('v12') || id.includes('flatplane') || id.includes('porsche')) return 'supercar';
+  if (id.includes('v10') || id.includes('v12') || id.includes('flatplane') || id.includes('porsche') || id.includes('f1') || id.includes('w16') || id.includes('787b')) return 'supercar';
   if (id.includes('mustang') || id.includes('hellcat') || id.includes('v8-muscle') || id.includes('amg-c63')) return 'muscle';
   if (config.presetGroup === 'monster') return 'monster';
   if (config.presetGroup === 'heavy') return config.displacementL >= 12 ? 'bulldozer' : 'tractor';

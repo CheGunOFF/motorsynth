@@ -25,11 +25,14 @@ export function loadSavedPresets(): SavedPreset[] {
 
 export function saveUserPreset(name: string, config: EngineConfig): SavedPreset[] {
   const existing = loadSavedPresets();
+  const now = Date.now();
+  const id = `custom-${now}`;
+  const cleanName = name.trim() || config.name;
   const preset: SavedPreset = {
-    id: `custom-${Date.now()}`,
-    name: name.trim() || config.name,
-    savedAt: new Date().toISOString(),
-    config: { ...config, id: `custom-${Date.now()}`, name: name.trim() || config.name },
+    id,
+    name: cleanName,
+    savedAt: new Date(now).toISOString(),
+    config: { ...config, id, name: cleanName, shortName: cleanName },
   };
   const next = [preset, ...existing].slice(0, 24);
   try {

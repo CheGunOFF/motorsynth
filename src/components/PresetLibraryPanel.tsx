@@ -72,19 +72,19 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
     <section
       id="presets-section"
       aria-label={t.presets.sectionAria}
-      className="space-y-5 scroll-mt-20"
+      className="space-y-3 scroll-mt-20"
     >
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-100">{t.presets.title}</h2>
-          <p className="text-xs text-slate-400 mt-1">{t.presets.subtitle}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-slate-100">{t.presets.title}</h2>
+          <p className="text-[11px] text-slate-400 truncate max-w-xl">{t.presets.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded bg-[#11141B] border border-[#232836] text-slate-300 hover:border-amber-500/60 hover:text-slate-100 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded bg-[#11141B] border border-[#232836] text-slate-300 hover:border-amber-500/60 hover:text-slate-100 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             {t.presets.exportJson}
@@ -92,7 +92,7 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded bg-[#11141B] border border-[#232836] text-slate-300 hover:border-amber-500/60 hover:text-slate-100 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded bg-[#11141B] border border-[#232836] text-slate-300 hover:border-amber-500/60 hover:text-slate-100 transition-colors cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
             {t.presets.importJson}
@@ -125,7 +125,7 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
               type="button"
               onClick={() => setActiveGroup(groupKey)}
               aria-pressed={isSelected}
-              className={`px-3 py-1.5 text-xs font-medium rounded border transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap cursor-pointer ${
                 isSelected
                   ? 'bg-amber-500 text-slate-950 border-amber-500 font-semibold'
                   : 'bg-[#11141B] border-[#232836] text-slate-300 hover:border-[#374157] hover:text-slate-100'
@@ -143,8 +143,8 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
         </p>
       )}
 
-      {/* Built-In ICE & Machinery Presets Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+      {/* Compact Built-In ICE & Machinery Presets Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-1.5">
         {visiblePresets.map((preset) => {
           const isActive = activeConfig.id === preset.id;
           const loc = getPresetLocalized(preset, lang);
@@ -154,44 +154,33 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
               type="button"
               onClick={() => onSelectPreset(preset)}
               aria-pressed={isActive}
-              className={`text-left p-4 rounded-lg border transition-colors flex flex-col justify-between gap-2.5 cursor-pointer ${
+              title={loc.description}
+              className={`text-left px-3 py-2 rounded-md border transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                 isActive
                   ? 'bg-[#171C27] border-amber-500'
                   : 'bg-[#11141B] border-[#232836] hover:border-[#374157] hover:bg-[#141822]'
               }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-100 truncate">{loc.name}</span>
-                  <span className="font-mono-num text-[11px] font-semibold text-amber-400 shrink-0">
-                    {preset.redlineRpm}
-                  </span>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-slate-100 truncate">{loc.name}</div>
+                <div className="text-[10px] text-slate-400 truncate font-mono-num">
+                  {formatDisplacementLocalized(preset.displacementL, t)} · {preset.peakPowerHp} {t.units.hp} · {t.enums.induction[preset.inductionType]}
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  {loc.category} · {t.enums.induction[preset.inductionType]}
-                </div>
-                <p className="text-xs text-slate-400 mt-2 leading-relaxed line-clamp-2">
-                  {loc.description}
-                </p>
               </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-[#1E2432] text-[11px] text-slate-500 font-mono-num">
-                <span>
-                  {formatDisplacementLocalized(preset.displacementL, t)} · {preset.peakPowerHp} {t.units.hp}
-                </span>
-                <span>{t.enums.exhaust[preset.exhaustType].split(' ')[0]}</span>
-              </div>
+              <span className="font-mono-num text-[11px] font-semibold text-amber-400 shrink-0">
+                {preset.redlineRpm}
+              </span>
             </button>
           );
         })}
       </div>
 
       {/* Custom Saved User Presets */}
-      <div className="bg-[#11141B] border border-[#232836] rounded-lg p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-[#11141B] border border-[#232836] rounded-lg p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-200">{t.presets.savedBuildsTitle}</h3>
-            <p className="text-xs text-slate-400 mt-0.5">{t.presets.savedBuildsDesc}</p>
+            <h3 className="text-xs font-semibold text-slate-200">{t.presets.savedBuildsTitle}</h3>
+            <p className="text-[11px] text-slate-400">{t.presets.savedBuildsDesc}</p>
           </div>
 
           <form onSubmit={handleSaveSubmit} className="flex items-center gap-2 w-full sm:w-auto">
@@ -204,12 +193,12 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
               value={presetName}
               onChange={(e) => setPresetName(e.target.value)}
               placeholder={t.presets.buildNamePlaceholder}
-              className="flex-1 sm:w-64 bg-[#0A0C10] border border-[#2A3142] rounded px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+              className="flex-1 sm:w-56 bg-[#0A0C10] border border-[#2A3142] rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
             />
             <button
               type="submit"
               disabled={!presetName.trim()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded text-xs font-semibold bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" aria-hidden="true" />
               {t.presets.save}
@@ -218,15 +207,15 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
         </div>
 
         {savedPresets.length === 0 ? (
-          <p className="text-xs text-slate-500 pt-2 border-t border-[#1E2432]">
+          <p className="text-[11px] text-slate-500 pt-2 border-t border-[#1E2432]">
             {t.presets.noSavedBuilds}
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-[#1E2432]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-1.5 pt-2 border-t border-[#1E2432]">
             {savedPresets.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2 bg-[#0D1017] border border-[#232836] rounded px-3 py-2.5"
+                className="flex items-center justify-between gap-2 bg-[#0D1017] border border-[#232836] rounded px-2.5 py-1.5"
               >
                 <button
                   type="button"
@@ -236,7 +225,7 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
                   <div className="text-xs font-semibold text-slate-200 truncate hover:text-amber-400">
                     {item.name}
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono-num">
+                  <div className="text-[10px] text-slate-500 font-mono-num">
                     {item.config.cylinders} {item.config.layout === 'rotary' ? t.units.rotShort : t.units.cylShort} ·{' '}
                     {formatDisplacementLocalized(item.config.displacementL, t)} · {item.config.redlineRpm} {t.units.rpm}
                   </div>
@@ -245,7 +234,7 @@ export const PresetLibraryPanel: React.FC<PresetLibraryPanelProps> = ({
                   type="button"
                   onClick={() => onDeletePreset(item.id)}
                   aria-label={`${t.presets.deleteBuildAria} ${item.name}`}
-                  className="p-1.5 text-slate-500 hover:text-red-400 transition-colors cursor-pointer"
+                  className="p-1 text-slate-500 hover:text-red-400 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

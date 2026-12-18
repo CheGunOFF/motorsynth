@@ -1,5 +1,5 @@
-import type { EngineConfig } from '../engine/types';
-import type { LangCode } from './types';
+import type { EngineConfig } from '../engine/types.ts';
+import type { LangCode } from './types.ts';
 
 export interface LocalizedPresetCopy {
   name: string;
@@ -210,6 +210,42 @@ export const EN_PRESET_COPY: Record<string, LocalizedPresetCopy> = {
     shortName: 'Generator 4T',
     category: '1-Cyl · 4T 50 Hz',
     description: 'Steady single-cylinder utility generator thump with deeper bass bark when electrical load engages.',
+  },
+  'f1-v10-30': {
+    name: 'Formula 1 V10 3.0L (18,500 RPM)',
+    shortName: 'F1 V10 3.0',
+    category: 'V10 · 72° Naturally Aspirated',
+    description: 'Iconic piercing Formula 1 V10 shriek soaring to 18,500 RPM with featherweight flywheel response and titanium resonance.',
+  },
+  'harley-vtwin-1800': {
+    name: 'Harley-Davidson V-Twin 45° (1.8L)',
+    shortName: 'Harley V-Twin',
+    category: 'V-Twin · Air-Cooled 45° Cruiser',
+    description: 'Classic lopey potato-potato American V-twin idle, heavy low-end thump, and long open chrome cruiser pipes.',
+  },
+  'bugatti-w16-quad': {
+    name: 'Hypercar W16 8.0L Quad-Turbo',
+    shortName: 'Hypercar W16',
+    category: 'W16 · Quad-Turbo 8.0L',
+    description: 'Colossal 16-cylinder wall of sound driven by four turbochargers with jet-like boost surge and deep rolling shifts.',
+  },
+  'yamaha-r1-crossplane': {
+    name: 'Yamaha YZF-R1 1000cc (Crossplane)',
+    shortName: 'Yamaha R1',
+    category: 'Inline-4 · Crossplane 14,500 RPM',
+    description: 'MotoGP-inspired crossplane firing bark climbing to 14,500 RPM with crisp titanium quickshifter cracks.',
+  },
+  'semi-truck-diesel-15l': {
+    name: 'Semi Truck 15.0L Turbo-Diesel',
+    shortName: 'Semi Truck 15L',
+    category: 'Inline-6 · Heavy Highway Rig',
+    description: 'Towering inline-six highway rig rumble with heavy diesel clatter, deep vertical stack bass, and big turbo whistle.',
+  },
+  'mazda-787b-4rotor': {
+    name: 'Mazda 787B 2.6L 4-Rotor (Le Mans)',
+    shortName: 'Mazda 787B',
+    category: '4-Rotor · Peripheral Port',
+    description: 'Legendary Le Mans prototype: choppy peripheral-port idle erupting into an unforgettable 9,500 RPM quad-rotor wail.',
   },
 };
 

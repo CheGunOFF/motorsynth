@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Globe } from 'lucide-react';
-import { DriverDeck } from './components/DriverDeck';
+import { ArrowUp, Globe } from 'lucide-react';
+import { CarCabinPanel } from './components/CarCabinPanel';
 import { EngineControlsSidebar, SidebarTabId } from './components/EngineControlsSidebar';
 import { ExportStudioModal } from './components/ExportStudioModal';
 import { PistonVisualizer } from './components/PistonVisualizer';
 import { PresetLibraryPanel } from './components/PresetLibraryPanel';
 import { SoundSeedPanel } from './components/SoundSeedPanel';
 import { SpectrumAnalyzer } from './components/SpectrumAnalyzer';
-import { TachometerGauge } from './components/TachometerGauge';
+import { VehicleStageCard } from './components/VehicleStageCard';
 import { EngineAudioController } from './engine/audioController';
 import { renderAudioApiRequest, RenderApiInput } from './engine/apiService';
 import {
-  calculateEngineTorqueNm,
   calculatePowerHp,
   createInitialPhysicsState,
   PhysicsState,
@@ -46,11 +45,32 @@ function resolveInitialConfig(): EngineConfig {
   return ENGINE_PRESETS[0];
 }
 
+function isTextEntryElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target.tagName === 'TEXTAREA') return true;
+  if (target.tagName === 'INPUT') {
+    const type = (target as HTMLInputElement).type.toLowerCase();
+    return (
+      type === 'text' ||
+      type === 'search' ||
+      type === 'url' ||
+      type === 'tel' ||
+      type === 'email' ||
+      type === 'password' ||
+      type === 'number'
+    );
+  }
+  return false;
+}
+
 export default function App() {
   const { lang, t, setLang } = useI18n();
   const [config, setConfig] = useState<EngineConfig>(() => resolveInitialConfig());
   const [simMode, setSimMode] = useState<SimMode>('dyno_manual');
   const [sidebarTab, setSidebarTab] = useState<SidebarTabId>('engine');
+  const [workshopTab, setWorkshopTab] = useState<'pistons' | 'spectrum' | 'seed'>('pistons');
+  const [brakeActive, setBrakeActive] = useState(false);
   const [volume, setVolume] = useState(0.85);
   const [throttleLocked, setThrottleLocked] = useState(0);
   const [manualLoad, setManualLoad] = useState(0.35);
@@ -97,6 +117,7 @@ export default function App() {
   const throttleLockedRef = useRef(throttleLocked);
   const pedalHeldRef = useRef(false);
   const brakeHeldRef = useRef(false);
+  const autopilotRef = useRef(false);
   const manualLoadRef = useRef(manualLoad);
   const physicsRef = useRef<PhysicsState>(createInitialPhysicsState(config));
   const telemetryRef = useRef<DynoTelemetry>(telemetry);
@@ -148,20 +169,25 @@ export default function App() {
       const road = roadSettingsRef.current;
       const p = physicsRef.current;
 
-      p.throttle = pedalHeldRef.current ? 1.0 : throttleLockedRef.current;
+      p.throttle = autopilotRef.current || pedalHeldRef.current ? 1.0 : throttleLockedRef.current;
       p.brake = brakeHeldRef.current ? 1.0 : 0.0;
       if (mode === 'dyno_manual') {
         p.manualLoad = manualLoadRef.current;
       }
 
       const next = stepEnginePhysics(p, cfg, mode, road, dt);
+      if (autopilotRef.current && next.running) {
+        // Keep autopilot floored at max speed in top gear until the user stops or brakes.
+        next.accelRunActive = true;
+      }
       physicsRef.current = next;
 
-      const activeThrottle = next.accelRunActive ? 1.0 : next.upshiftCutSec > 0 ? 0.0 : next.throttle;
-      const effectiveLoad = mode === 'dyno_manual' ? manualLoadRef.current : next.manualLoad;
-      const torqueNm = next.running
-        ? calculateEngineTorqueNm(cfg, next.rpm, Math.max(activeThrottle, effectiveLoad * 0.5), Math.max(0, next.boostBar))
-        : 0;
+      const activeThrottle = next.effectiveThrottle;
+      const effectiveLoad =
+        mode === 'dyno_manual'
+          ? Math.max(manualLoadRef.current, next.overrunIntensity * 0.42)
+          : next.manualLoad;
+      const torqueNm = next.running ? next.effectiveTorqueNm : 0;
       const powerHp = next.running ? calculatePowerHp(torqueNm, next.rpm) : 0;
 
       // Update live Web AudioWorklet DSP state
@@ -213,6 +239,7 @@ export default function App() {
   const handleToggleIgnition = useCallback(() => {
     const p = physicsRef.current;
     if (p.running || p.cranking) {
+      autopilotRef.current = false;
       p.running = false;
       p.cranking = false;
       p.accelRunActive = false;
@@ -237,8 +264,71 @@ export default function App() {
     [handleToggleIgnition]
   );
 
+  const handleBrakePress = useCallback((active: boolean) => {
+    brakeHeldRef.current = active;
+    if (active && autopilotRef.current) {
+      autopilotRef.current = false;
+      physicsRef.current.accelRunActive = false;
+    }
+    setBrakeActive(active);
+  }, []);
+
+  const handleSelectDriveMode = useCallback((mode: 'N' | 'D' | 'M') => {
+    const p = physicsRef.current;
+    if (mode === 'N') {
+      autopilotRef.current = false;
+      setSimMode('dyno_manual');
+      p.accelRunActive = false;
+      p.gear = 0;
+      return;
+    }
+    if (mode === 'M') {
+      autopilotRef.current = false;
+      p.accelRunActive = false;
+    }
+    setSimMode('road_accel');
+    setRoadSettings((prev) => ({ ...prev, autoShift: mode === 'D' }));
+    if (p.gear < 1) {
+      p.gear = 1;
+    }
+  }, []);
+
+  const handleSelectGear = useCallback((gear: number) => {
+    const p = physicsRef.current;
+    const maxGear = configRef.current.gearRatios.length;
+    const target = Math.max(0, Math.min(maxGear, gear));
+    autopilotRef.current = false;
+    if (target === 0) {
+      setSimMode('dyno_manual');
+      p.accelRunActive = false;
+      p.gear = 0;
+      return;
+    }
+    const prevGear = p.gear;
+    p.accelRunActive = false;
+    setSimMode('road_accel');
+    setRoadSettings((prev) => ({ ...prev, autoShift: false }));
+    p.gear = target;
+    if (p.running) {
+      if (target < prevGear && prevGear >= 1) {
+        p.rpm = Math.min(configRef.current.redlineRpm - 150, p.rpm + 900);
+      } else if (target > prevGear) {
+        p.upshiftCutSec = 0.09;
+        if (configRef.current.popsAndBangs > 0.25 && p.throttle > 0.5) {
+          p.backfireEventStrength = 0.65;
+        }
+      }
+    }
+  }, []);
+
   const handleShiftUp = useCallback(() => {
     const p = physicsRef.current;
+    if (simModeRef.current === 'dyno_manual' || p.gear === 0) {
+      setSimMode('road_accel');
+      setRoadSettings((prev) => ({ ...prev, autoShift: false }));
+      p.gear = 1;
+      return;
+    }
     const maxGear = configRef.current.gearRatios.length;
     if (p.gear < maxGear) {
       p.gear += 1;
@@ -251,35 +341,50 @@ export default function App() {
 
   const handleShiftDown = useCallback(() => {
     const p = physicsRef.current;
-    if (p.gear > 0) {
-      p.gear -= 1;
-      if (p.running && p.gear >= 1) {
-        // Rev-match blip
-        p.rpm = Math.min(configRef.current.redlineRpm - 150, p.rpm + 900);
-      }
+    if (simModeRef.current === 'dyno_manual' || p.gear <= 1) {
+      p.gear = 0;
+      p.accelRunActive = false;
+      setSimMode('dyno_manual');
+      return;
+    }
+    p.gear -= 1;
+    if (p.running && p.gear >= 1) {
+      // Rev-match blip
+      p.rpm = Math.min(configRef.current.redlineRpm - 150, p.rpm + 900);
     }
   }, []);
 
   const handleToggleAccelRun = useCallback(() => {
     const p = physicsRef.current;
-    if (p.accelRunActive) {
+    if (autopilotRef.current || p.accelRunActive) {
+      autopilotRef.current = false;
       p.accelRunActive = false;
       return;
     }
+    autopilotRef.current = true;
     setSimMode('road_accel');
+    setRoadSettings((prev) => ({ ...prev, autoShift: true }));
     p.running = true;
     p.cranking = false;
-    p.gear = 1;
-    p.speedMs = 0;
-    p.rpm = Math.max(configRef.current.idleRpm, p.launchControlActive ? roadSettingsRef.current.launchRpm : configRef.current.idleRpm + 800);
-    p.accelElapsedSec = 0;
-    p.zeroToHundredSec = null;
+    if (p.speedMs < 0.8) {
+      p.gear = 1;
+      p.speedMs = 0;
+      p.rpm = Math.max(
+        configRef.current.idleRpm,
+        p.launchControlActive ? roadSettingsRef.current.launchRpm : configRef.current.idleRpm + 800
+      );
+      p.accelElapsedSec = 0;
+      p.zeroToHundredSec = null;
+    } else if (p.gear < 1) {
+      p.gear = 1;
+    }
     p.accelRunActive = true;
     void ensureAudio().catch(() => {});
   }, [ensureAudio]);
 
   const handleResetRun = useCallback(() => {
     const p = physicsRef.current;
+    autopilotRef.current = false;
     p.speedMs = 0;
     p.gear = 1;
     p.accelRunActive = false;
@@ -304,6 +409,49 @@ export default function App() {
     p.gear = Math.min(p.gear, preset.gearRatios.length);
   }, []);
 
+  const allCarouselPresets = useMemo(
+    () => [
+      ...ENGINE_PRESETS,
+      ...savedPresets.map((item) => ({
+        ...item.config,
+        id: item.id,
+        name: item.name,
+        shortName: item.name,
+      })),
+    ],
+    [savedPresets]
+  );
+
+  const currentPresetIndex = useMemo(
+    () => allCarouselPresets.findIndex((p) => p.id === config.id),
+    [allCarouselPresets, config.id]
+  );
+
+  const handlePrevPreset = useCallback(() => {
+    if (allCarouselPresets.length === 0) return;
+    const prevIdx =
+      currentPresetIndex <= 0 ? allCarouselPresets.length - 1 : currentPresetIndex - 1;
+    handleSelectPreset(allCarouselPresets[prevIdx]);
+  }, [allCarouselPresets, currentPresetIndex, handleSelectPreset]);
+
+  const handleNextPreset = useCallback(() => {
+    if (allCarouselPresets.length === 0) return;
+    const nextIdx =
+      currentPresetIndex < 0 ? 0 : (currentPresetIndex + 1) % allCarouselPresets.length;
+    handleSelectPreset(allCarouselPresets[nextIdx]);
+  }, [allCarouselPresets, currentPresetIndex, handleSelectPreset]);
+
+  const handleSavePresetAndActivate = useCallback(
+    (name: string) => {
+      const updated = saveUserPreset(name, configRef.current);
+      setSavedPresets(updated);
+      if (updated[0]) {
+        setConfig({ ...updated[0].config });
+      }
+    },
+    []
+  );
+
   const handleConfigPatch = useCallback((patch: Partial<EngineConfig>) => {
     setConfig((prev) => ({ ...prev, ...patch }));
     if (patch.vehicleMassKg !== undefined) {
@@ -322,43 +470,70 @@ export default function App() {
   );
 
   // Keyboard controls: W / Space = Throttle, S = Brake, E / Q = Gear Up/Down, R = Start/Stop
+  // Only text-entry fields block driving shortcuts so sliders, dropdowns, checkboxes, and buttons
+  // never hijack Space / W / S / Q / E / R after being adjusted.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
-        return;
+    if (exportOpen) {
+      pedalHeldRef.current = false;
+      if (brakeHeldRef.current) {
+        handleBrakePress(false);
       }
+      return;
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTextEntryElement(e.target)) return;
+
       if (e.code === 'Space' || e.code === 'KeyW') {
         e.preventDefault();
         if (!pedalHeldRef.current) {
           handlePedalPress(true);
         }
       } else if (e.code === 'KeyS') {
-        brakeHeldRef.current = true;
+        e.preventDefault();
+        if (!brakeHeldRef.current) handleBrakePress(true);
       } else if (e.code === 'KeyE') {
-        handleShiftUp();
+        e.preventDefault();
+        if (!e.repeat) handleShiftUp();
       } else if (e.code === 'KeyQ') {
-        handleShiftDown();
+        e.preventDefault();
+        if (!e.repeat) handleShiftDown();
       } else if (e.code === 'KeyR') {
-        handleToggleIgnition();
+        e.preventDefault();
+        if (!e.repeat) handleToggleIgnition();
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space' || e.code === 'KeyW') {
+        if (e.code === 'Space' && !isTextEntryElement(e.target)) {
+          e.preventDefault();
+        }
         pedalHeldRef.current = false;
       } else if (e.code === 'KeyS') {
-        brakeHeldRef.current = false;
+        if (brakeHeldRef.current) {
+          handleBrakePress(false);
+        }
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+    const onWindowBlur = () => {
+      pedalHeldRef.current = false;
+      if (brakeHeldRef.current) {
+        handleBrakePress(false);
+      }
     };
-  }, [handlePedalPress, handleShiftDown, handleShiftUp, handleToggleIgnition]);
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [exportOpen, handleBrakePress, handlePedalPress, handleShiftDown, handleShiftUp, handleToggleIgnition]);
 
   const handleLoadSeed = useCallback(
     (seedStr: string, autoPlay: boolean) => {
@@ -459,16 +634,16 @@ export default function App() {
     <div className="min-h-screen bg-[#0A0C10] text-slate-100 flex flex-col">
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-[#0A0C10]/95 backdrop-blur border-b border-[#1E2432]">
-        <div className="max-w-[1440px] mx-auto px-5 sm:px-6 h-14 flex items-center justify-between gap-4 sm:gap-6">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Brand Wordmark + (by devcheg.com) */}
-          <div className="flex items-baseline gap-2 whitespace-nowrap shrink-0">
+          <div className="flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 min-w-0">
             <a
               href="#bench"
               onClick={(e) => {
                 e.preventDefault();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="font-display text-xl font-bold tracking-wide text-slate-100"
+              className="font-display text-lg sm:text-xl font-bold tracking-wide text-slate-100"
             >
               MotorSynth
             </a>
@@ -476,7 +651,7 @@ export default function App() {
               href="https://devcheg.com"
               target="_blank"
               rel="noreferrer"
-              className="text-[11px] font-medium text-slate-400 hover:text-amber-400 transition-colors"
+              className="text-[10px] sm:text-[11px] font-medium text-slate-400 hover:text-amber-400 transition-colors"
             >
               (by devcheg.com)
             </a>
@@ -540,14 +715,17 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Compact Language Selector + Primary Export CTA */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 min-w-0">
             <div className="relative flex items-center">
-              <Globe className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute left-2.5" aria-hidden="true" />
+              <Globe className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute left-2" aria-hidden="true" />
               <select
                 aria-label={t.meta.languageLabel}
                 value={lang}
-                onChange={(e) => setLang(e.target.value as LangCode)}
-                className="h-8 pl-7 pr-2.5 rounded bg-[#12161F] border border-[#242B38] hover:border-[#364057] text-xs font-medium text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
+                onChange={(e) => {
+                  setLang(e.target.value as LangCode);
+                  e.currentTarget.blur();
+                }}
+                className="h-8 pl-6 sm:pl-7 pr-1.5 sm:pr-2.5 max-w-[66px] sm:max-w-none rounded bg-[#12161F] border border-[#242B38] hover:border-[#364057] text-[11px] sm:text-xs font-medium text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
               >
                 {SUPPORTED_LANGUAGES.map((item) => (
                   <option key={item.code} value={item.code}>
@@ -562,7 +740,7 @@ export default function App() {
                 setExportTab('export');
                 setExportOpen(true);
               }}
-              className="px-3.5 py-2 text-xs font-semibold bg-amber-500 text-slate-950 rounded hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-semibold bg-amber-500 text-slate-950 rounded hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[104px] sm:max-w-none truncate"
             >
               {t.nav.exportForGame}
             </button>
@@ -572,8 +750,8 @@ export default function App() {
 
       {/* Main Workspace Container (1440px full desktop presence) */}
       <main id="bench" className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-6 py-5 space-y-8">
-        {/* Asymmetric Split Console: Left Parameter Rack (340px) + Right Dyno Stage (Flex-1) */}
-        <div className="grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-4 items-start">
+        {/* Simplified Split Console: Left Parameter Rack (316px) + Right Vehicle & Cockpit */}
+        <div className="grid grid-cols-1 lg:grid-cols-[316px_1fr] gap-4 items-start">
           <div className="order-2 lg:order-1">
             <EngineControlsSidebar
               config={config}
@@ -585,24 +763,28 @@ export default function App() {
           </div>
 
           <div className="order-1 lg:order-2 space-y-4 min-w-0">
-            {/* Top 2-Column Visualization Deck: Tachometer + Live Piston Kinematics */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
-              <TachometerGauge
-                config={config}
-                telemetry={telemetry}
-                telemetryRef={telemetryRef}
-                simMode={simMode}
-                roadGradePct={roadSettings.roadGradePct}
-              />
-              <PistonVisualizer config={config} telemetryRef={telemetryRef} />
-            </div>
+            {/* 1. Prominent Car & Road Simulation Block */}
+            <VehicleStageCard
+              config={config}
+              telemetry={telemetry}
+              telemetryRef={telemetryRef}
+              simMode={simMode}
+              autoShift={roadSettings.autoShift}
+              roadGradePct={roadSettings.roadGradePct}
+              brakeActive={brakeActive}
+              presetIndex={currentPresetIndex}
+              presetCount={allCarouselPresets.length}
+              onPrevPreset={handlePrevPreset}
+              onNextPreset={handleNextPreset}
+              onSavePreset={handleSavePresetAndActivate}
+            />
 
-            {/* Interactive Driver & Load Simulation Deck */}
-            <DriverDeck
+            {/* 2. Intuitive Car Cabin / Pseudo-Dashboard (Gauges, Start Button, Gear Gate, Pedals) */}
+            <CarCabinPanel
               config={config}
               telemetry={telemetry}
               simMode={simMode}
-              onSimModeChange={setSimMode}
+              brakeActive={brakeActive}
               volume={volume}
               onVolumeChange={setVolume}
               throttleLocked={throttleLocked}
@@ -613,14 +795,14 @@ export default function App() {
                 }
               }}
               onPedalPress={handlePedalPress}
-              onBrakePress={(active) => {
-                brakeHeldRef.current = active;
-              }}
+              onBrakePress={handleBrakePress}
               manualLoad={manualLoad}
               onManualLoadChange={setManualLoad}
               roadSettings={roadSettings}
               onRoadSettingsChange={(patch) => setRoadSettings((prev) => ({ ...prev, ...patch }))}
               onToggleIgnition={handleToggleIgnition}
+              onSelectDriveMode={handleSelectDriveMode}
+              onSelectGear={handleSelectGear}
               onShiftUp={handleShiftUp}
               onShiftDown={handleShiftDown}
               onToggleAccelRun={handleToggleAccelRun}
@@ -634,22 +816,71 @@ export default function App() {
               onQuickRpmTarget={handleQuickRpmTarget}
             />
 
-            {/* Live Oscilloscope & Exhaust Spectrum Analyzer */}
-            <SpectrumAnalyzer
-              getAnalyser={() => audioRef.current?.getAnalyser() ?? null}
-              config={config}
-              telemetryRef={telemetryRef}
-              onMicChange={(mic) => handleConfigPatch({ micPosition: mic })}
-            />
+            {/* 3. Compact Tabbed Workshop Strip (Pistons / Spectrum / Sound Seed) */}
+            <section aria-label={t.cabin.workshopAria} className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  role="tablist"
+                  aria-label={t.cabin.workshopAria}
+                  className="inline-flex items-center p-1 bg-[#0F131A] border border-[#232938] rounded-lg"
+                >
+                  {(
+                    [
+                      { id: 'pistons', label: t.cabin.tabPistons },
+                      { id: 'spectrum', label: t.cabin.tabSpectrum },
+                      { id: 'seed', label: t.cabin.tabSeed },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={workshopTab === tab.id}
+                      onClick={() => setWorkshopTab(tab.id)}
+                      className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        workshopTab === tab.id
+                          ? 'bg-[#1C2332] text-amber-400'
+                          : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
 
-            {/* Deterministic Sound Seed Studio */}
-            <SoundSeedPanel
-              currentSeed={currentSeed}
-              savedSeeds={savedSeeds}
-              onLoadSeed={handleLoadSeed}
-              onSaveSeed={handleSaveSeed}
-              onDeleteSeed={handleDeleteSeed}
-            />
+                {workshopTab !== 'seed' && (
+                  <button
+                    type="button"
+                    onClick={() => setWorkshopTab('seed')}
+                    className="font-mono-num text-[11px] text-slate-400 hover:text-amber-400 transition-colors truncate max-w-[260px] cursor-pointer"
+                    title={currentSeed}
+                  >
+                    {currentSeed.slice(0, 26)}…
+                  </button>
+                )}
+              </div>
+
+              {workshopTab === 'pistons' && (
+                <PistonVisualizer config={config} telemetryRef={telemetryRef} />
+              )}
+              {workshopTab === 'spectrum' && (
+                <SpectrumAnalyzer
+                  getAnalyser={() => audioRef.current?.getAnalyser() ?? null}
+                  config={config}
+                  telemetryRef={telemetryRef}
+                  onMicChange={(mic) => handleConfigPatch({ micPosition: mic })}
+                />
+              )}
+              {workshopTab === 'seed' && (
+                <SoundSeedPanel
+                  currentSeed={currentSeed}
+                  savedSeeds={savedSeeds}
+                  onLoadSeed={handleLoadSeed}
+                  onSaveSeed={handleSaveSeed}
+                  onDeleteSeed={handleDeleteSeed}
+                />
+              )}
+            </section>
           </div>
         </div>
 
@@ -681,6 +912,17 @@ export default function App() {
           <span className="font-mono-num">{t.footer.controls}</span>
         </div>
       </footer>
+
+      {/* Always-visible floating Back-to-Top button */}
+      <button
+        type="button"
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        aria-label={t.footer.scrollTop}
+        title={t.footer.scrollTop}
+        className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 w-10 h-10 rounded-full bg-[#12161F]/90 border border-[#2E384D] text-slate-200 hover:bg-amber-500 hover:text-slate-950 hover:border-amber-400 shadow-lg backdrop-blur-sm flex items-center justify-center transition-colors cursor-pointer"
+      >
+        <ArrowUp className="w-4 h-4" aria-hidden="true" />
+      </button>
 
       {/* Game Audio Export & AI API Tools Modal */}
       <ExportStudioModal

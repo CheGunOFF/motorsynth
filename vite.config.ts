@@ -32,8 +32,8 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // Allow disabling HMR and file watching via DISABLE_HMR=true for headless/CI runs.
-      hmr: process.env.DISABLE_HMR !== 'true',
+      hmr: false as const,
+      ws: false as const,
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

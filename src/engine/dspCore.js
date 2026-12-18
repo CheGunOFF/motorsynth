@@ -683,6 +683,14 @@ export class EngineDspCore {
     this.sLoad = 0.15;
     this.sBoost = 0;
     this.throttleSurge = 0; // Instant intake/combustion bellow on throttle tip-in!
+    this.pullPeakThrottle = 0;
+    this.kRpm = 1 - Math.exp(-26 * this.dt);
+    this.kThrAttack = 1 - Math.exp(-22 * this.dt);
+    this.kThrRelease = 1 - Math.exp(-5.0 * this.dt);
+    this.kLoadAttack = 1 - Math.exp(-15 * this.dt);
+    this.kLoadRelease = 1 - Math.exp(-3.4 * this.dt);
+    this.kBoostAttack = 1 - Math.exp(-14 * this.dt);
+    this.kBoostRelease = 1 - Math.exp(-5.0 * this.dt);
     this.engineEnv = 0;
     this.rpmLopePhase = 0;
 
@@ -992,17 +1000,23 @@ export class EngineDspCore {
       if (rise > 0.12 && this.running) {
         this.throttleSurge = Math.min(1.0, this.throttleSurge + rise * 0.95);
       }
+      // Track peak throttle during boosted pulls so both instant and smooth dashpot lift-offs trigger BOV
+      if (nextThr > this.pullPeakThrottle) {
+        this.pullPeakThrottle = nextThr;
+      }
+      const instantBov = drop > 0.28 && this.boostBar > 0.42 && nextThr < 0.2;
+      const smoothBov =
+        this.pullPeakThrottle > 0.55 && this.boostBar > 0.38 && nextThr < 0.32 && drop > 0.01;
       if (
         this.config.inductionType === 'turbo' &&
         this.bovCooldown <= 0 &&
-        drop > 0.28 &&
-        this.boostBar > 0.42 &&
-        nextThr < 0.2
+        (instantBov || smoothBov)
       ) {
         const boostRatio = Math.min(1, this.boostBar / Math.max(0.6, this.config.boostMaxBar));
         this.bovEnv = 0.36 + boostRatio * 0.56;
         this.bovFlutterPhase = 0;
         this.bovCooldown = 0.52;
+        this.pullPeakThrottle = nextThr;
       }
       this.throttle = nextThr;
     }
@@ -1154,6 +1168,16 @@ export class EngineDspCore {
       this.micFilterL.setHighShelf(this.sr, 4800, -1.0);
       this.micFilterR.setHighShelf(this.sr, 4800, -1.0);
     }
+
+    // Refresh sample-rate-independent asymmetric envelope coefficients (fast tip-in, organic plenum/exhaust tail)
+    const inertiaNorm = Math.max(0.15, Math.min(1.0, Number(cfg.flywheelInertia) || 0.45));
+    this.kRpm = 1 - Math.exp(-26 * this.dt);
+    this.kThrAttack = 1 - Math.exp(-(28 - inertiaNorm * 10) * this.dt);
+    this.kThrRelease = 1 - Math.exp(-(4.0 + (1 - inertiaNorm) * 2.8) * this.dt);
+    this.kLoadAttack = 1 - Math.exp(-(18 - inertiaNorm * 6) * this.dt);
+    this.kLoadRelease = 1 - Math.exp(-(2.6 + (1 - inertiaNorm) * 2.2) * this.dt);
+    this.kBoostAttack = 1 - Math.exp(-14 * this.dt);
+    this.kBoostRelease = 1 - Math.exp(-5.0 * this.dt);
   }
 
   _fireCylinder(idx, effectiveRpm, idleFactor, boostImpact) {
@@ -1184,7 +1208,11 @@ export class EngineDspCore {
     const gainTrim = ev.gainTrim || 1.0;
     const pitchTrim = ev.pitchTrim || 1.0;
     const surgeBoost = 1 + this.throttleSurge * 0.32;
-    const loadDrive = (0.28 + this.sThrottle * 0.38 + this.sLoad * 0.58) * (1 + boostImpact * 0.22) * surgeBoost;
+    // Real engines keep pumping high volumes of gas through the headers on lift-off above idle!
+    const overrunPump =
+      Math.max(0, (rpmNorm - 0.14) * 0.44) * (1 - this.sThrottle) * (cfg.isDiesel ? 1.12 : 1.0);
+    const loadDrive =
+      (0.28 + this.sThrottle * 0.36 + this.sLoad * 0.54 + overrunPump) * (1 + boostImpact * 0.22) * surgeBoost;
 
     // Firing frequency locks blowdown pulse duration naturally to RPM
     const firingRateHz = Math.max(12, (effectiveRpm / 60) * (this.schedule.length * 360) / this.cycleDeg);
@@ -1198,19 +1226,20 @@ export class EngineDspCore {
     v.bodyFreq = Math.max(32, Math.min(720, ((56 + firingRateHz * 0.74) / dispFactor) * pitchTrim * pitchScale));
     v.bodyPhase = 0;
     v.harmonicMix = 0.38 + rpmNorm * 0.48 + (cfg.exhaustType === 'titanium' ? 0.22 : 0);
-    v.knockAmp = (cfg.isDiesel ? 0.95 : cfg.valvetrainCrispness * 0.3) * (0.48 + this.sLoad * 0.62);
-    v.turbulenceAmp = (0.16 + this.sLoad * 0.2 + rpmNorm * 0.16 + this.throttleSurge * 0.14) * cycleVar;
+    const dieselBrakeKnock = cfg.isDiesel ? overrunPump * 0.42 : 0;
+    v.knockAmp = (cfg.isDiesel ? 0.95 : cfg.valvetrainCrispness * 0.3) * (0.48 + this.sLoad * 0.62 + dieselBrakeKnock);
+    v.turbulenceAmp = (0.16 + this.sLoad * 0.2 + rpmNorm * 0.18 + overrunPump * 0.28 + this.throttleSurge * 0.14) * cycleVar;
   }
 
   processStereo(outPair) {
     const cfg = this.config;
     const vp = this._getVoiceprint();
 
-    // Smooth runtime state
-    this.sRpm += (this.rpm - this.sRpm) * 0.0035;
-    this.sThrottle += (this.throttle - this.sThrottle) * 0.0055;
-    this.sLoad += (this.load - this.sLoad) * 0.005;
-    this.sBoost += (this.boostBar - this.sBoost) * 0.004;
+    // Sample-rate-independent asymmetric smoothing (prevents 4ms mute-cliff on throttle release!)
+    this.sRpm += (this.rpm - this.sRpm) * this.kRpm;
+    this.sThrottle += (this.throttle - this.sThrottle) * (this.throttle > this.sThrottle ? this.kThrAttack : this.kThrRelease);
+    this.sLoad += (this.load - this.sLoad) * (this.load > this.sLoad ? this.kLoadAttack : this.kLoadRelease);
+    this.sBoost += (this.boostBar - this.sBoost) * (this.boostBar > this.sBoost ? this.kBoostAttack : this.kBoostRelease);
     if (this.throttleSurge > 0.001) {
       this.throttleSurge *= Math.exp(-7.5 * this.dt);
     } else {
@@ -1299,40 +1328,54 @@ export class EngineDspCore {
         const brushGrit = this.starterBrushBp.process(starterWhite) * brushEnv * (isPullStart ? 0.38 : 0.22);
 
         // 1d. Pneumatic cylinder compression air-pumping chuffs ("пуф-пуф-пуф" into intake/exhaust)
-        const chuffPulse = Math.pow(Math.max(0, Math.sin(compPhase + 0.55)), 4.5);
+        const chuffPulse = Math.pow(Math.max(0, Math.sin(compPhase + 0.55)), 4.2);
         const airChuff =
-          this.starterChuffBp.process(starterWhite * 0.85 + Math.sin(this.starterArmPhase * 0.5) * 0.3) *
+          this.starterChuffBp.process(starterWhite * 0.88 + Math.sin(this.starterArmPhase * 0.5) * 0.34) *
           chuffPulse *
-          (isHeavyDiesel ? 0.95 : isLargeV8 ? 0.72 : 0.62);
+          (isHeavyDiesel ? 1.08 : isLargeV8 ? 0.84 : 0.72);
 
-        // 1e. Solenoid engagement metallic pinion slam "CLACK!" (first 40ms of cranking)
+        // 1e. Solenoid engagement metallic pinion slam "CLACK!" (first 48ms of cranking)
         let solenoidClick = 0;
-        if (this.starterSolenoidAge < 0.045) {
+        if (this.starterSolenoidAge < 0.048) {
           this.starterSolenoidAge += this.dt;
           const sAge = this.starterSolenoidAge;
-          const clackEnv = Math.exp(-sAge * 135);
-          const thudEnv = Math.exp(-sAge * 72);
+          const clackEnv = Math.exp(-sAge * 125);
+          const thudEnv = Math.exp(-sAge * 68);
+          const springEnv = Math.exp(-Math.max(0, sAge - 0.008) * 180);
           solenoidClick =
-            (this.starterSolenoidBp.process(starterWhite) * 1.6 * clackEnv +
-              Math.sin(2 * Math.PI * (isHeavyDiesel ? 980 : 1420) * sAge) * clackEnv * 0.45 +
-              Math.sin(2 * Math.PI * 145 * sAge) * thudEnv * 0.55) *
-            (isPullStart ? 0.45 : isHeavyDiesel ? 1.15 : 0.85);
+            (this.starterSolenoidBp.process(starterWhite) * 1.75 * clackEnv +
+              Math.sin(2 * Math.PI * (isHeavyDiesel ? 960 : 1480) * sAge) * clackEnv * 0.5 +
+              Math.sin(2 * Math.PI * (isHeavyDiesel ? 2200 : 2850) * sAge) * springEnv * 0.22 +
+              Math.sin(2 * Math.PI * 135 * sAge) * thudEnv * 0.62) *
+            (isPullStart ? 0.45 : isHeavyDiesel ? 1.2 : 0.92);
         }
+
+        // 1f. Authentic pre-catch first-cylinder cough/sputter right before engine catches
+        const coughCenter = isHeavyDiesel ? 0.88 : isPullStart ? 0.28 : 0.56;
+        const coughEnv = Math.exp(-Math.pow((this.starterCrankTime - coughCenter) / 0.065, 2));
+        const preCatchCough =
+          !isPullStart && coughEnv > 0.02
+            ? (Math.sin(2 * Math.PI * (isHeavyDiesel ? 68 : 96) * this.starterCrankTime) * 0.55 +
+                this.starterChuffBp.process(starterWhite) * 0.65) *
+              coughEnv *
+              Math.pow(Math.max(0, Math.sin(compPhase + 0.2)), 2.2) *
+              0.52
+            : 0;
 
         // Smooth 18ms ramp-in after solenoid engagement so DC motor torque loads up organically
         const spinRamp = Math.min(1, Math.max(0, (this.starterCrankTime - 0.012) / 0.045));
-        starterOut += solenoidClick + (gearWhine * 0.55 + dcGroan + brushGrit + airChuff) * spinRamp * 0.72;
+        starterOut += solenoidClick + (gearWhine * 0.55 + dcGroan + brushGrit + airChuff + preCatchCough) * spinRamp * 0.76;
       } else if (this.starterTailEnv > 0.0025) {
-        // 1f. Bendix freewheel release spin-down tail ("виииууу...") right after engine catches!
-        this.starterTailFreq *= Math.exp(-4.2 * this.dt);
-        this.starterTailEnv *= Math.exp(-12.5 * this.dt);
+        // 1g. Bendix freewheel release spin-down tail ("виииууу...") right after engine catches!
+        this.starterTailFreq *= Math.exp(-3.6 * this.dt);
+        this.starterTailEnv *= Math.exp(-10.5 * this.dt);
         this.starterGearPhase += 2 * Math.PI * this.starterTailFreq * this.dt;
         if (this.starterGearPhase > 6283.18) this.starterGearPhase -= 6283.18;
         const tailTone =
           Math.sin(this.starterGearPhase) * 0.62 +
-          Math.sin(this.starterGearPhase * 2.0) * 0.26 +
-          this.starterBrushBp.process(starterWhite) * 0.16;
-        starterOut += tailTone * this.starterTailEnv * 0.42;
+          Math.sin(this.starterGearPhase * 2.0) * 0.28 +
+          this.starterBrushBp.process(starterWhite) * 0.18;
+        starterOut += tailTone * this.starterTailEnv * 0.48;
       }
     }
 
@@ -1580,17 +1623,20 @@ export class EngineDspCore {
       subWeight * Math.sin(crankRad * fireOrder * 0.5 + 0.22) +
       (isBoxerUel ? 0.22 * Math.sin(crankRad * 1.0 + 0.6) : 0);
 
+    // Overrun pumping floor: keeps engine resonant, full, and audible when coasting off-throttle at speed/high RPM
+    const overrunFloor = Math.max(0, Math.min(1, (1 - this.sThrottle) * Math.max(0, (rpmNorm - 0.14) / 0.52)));
+
     const bodyBed =
       (orderWave + subOrderWave) *
       (0.14 + rpmNorm * 0.31) *
-      (0.45 + this.sLoad * 0.55) *
+      (0.46 + this.sLoad * 0.52 + overrunFloor * (cfg.isDiesel ? 0.34 : 0.26)) *
       this.limiterGate;
 
     // Crank-Synced Turbulent Exhaust Gas Flow & Dry Tearing Rip (transforms synth buzz into raw real exhaust!)
     const normBurst = Math.min(1.6, fireBurstEnv * normCyl);
     const gasTexture =
       this.gasBp.process(pinkGas) *
-      (0.05 + this.sLoad * 0.12 + rpmNorm * 0.11 + normBurst * 0.08) *
+      (0.05 + this.sLoad * 0.12 + rpmNorm * 0.14 + overrunFloor * 0.09 + normBurst * 0.08) *
       (0.25 + 0.75 * this.limiterGate);
 
     const effectiveRipGain =
@@ -1602,7 +1648,7 @@ export class EngineDspCore {
       this.ripBp.process(pinkGas * 0.78 + white * 0.22) *
       effectiveRipGain *
       ripMod *
-      (0.25 + this.sLoad * 0.55 + rpmNorm * 0.45 + this.throttleSurge * 0.35) *
+      (0.25 + this.sLoad * 0.52 + rpmNorm * 0.44 + overrunFloor * 0.26 + this.throttleSurge * 0.35) *
       (0.2 + 0.8 * this.limiterGate);
 
     let mergeL = colL;
@@ -1635,9 +1681,9 @@ export class EngineDspCore {
     // 7. Overrun Exhaust Pops, Burbles & Crackles (Прострелы и немецкий отстрел на сбросе газа)
     if (this.running && cfg.popsAndBangs > 0.05 && !cfg.isDiesel && !inLimiterZone) {
       this.popCooldown -= this.dt;
-      const isOverrun = this.sThrottle < 0.13 && effectiveRpm > cfg.idleRpm * 1.75;
+      const isOverrun = this.sThrottle < 0.22 && effectiveRpm > cfg.idleRpm * 1.65;
       if (isOverrun && this.popCooldown <= 0) {
-        const prob = cfg.popsAndBangs * vp.burbleCluster * (0.4 + rpmNorm * 1.15);
+        const prob = cfg.popsAndBangs * vp.burbleCluster * (0.45 + rpmNorm * 1.2 + overrunFloor * 0.3);
         if (this.nextRand() < prob * 0.36) {
           this._spawnPop((0.32 + this.nextRand() * 0.54) * cfg.popsAndBangs, this.nextRand() < 0.42);
           const rapidCluster = this.nextRand() < 0.46;
@@ -1673,7 +1719,8 @@ export class EngineDspCore {
     // Asymmetric hot-gas exhaust shockwave steepening (warm even + odd harmonics!)
     const satNorm = cfg.exhaustSaturation !== undefined ? Math.max(0, Math.min(1, Number(cfg.exhaustSaturation))) : 0.5;
     const satMult = 0.62 + satNorm * 0.76 + (satNorm > 0.5 ? (satNorm - 0.5) * 0.62 : 0);
-    const drive = (1.32 + this.sLoad * 1.12 + this.sThrottle * 0.54 + this.throttleSurge * 0.25) * satMult;
+    const drive =
+      (1.32 + this.sLoad * 1.05 + this.sThrottle * 0.48 + overrunFloor * 0.34 + this.throttleSurge * 0.25) * satMult;
     const steepL = asymExhaustShape(acL * drive + popL * 0.72);
     const steepR = asymExhaustShape(acR * drive + popR * 0.72);
 
@@ -1730,7 +1777,10 @@ export class EngineDspCore {
     // 9. Intake Induction Growl (Helmholtz airbox / Carbon ITB bellow under throttle + tip-in surge)
     let intakeOut = 0;
     if (cfg.intakeRoar > 0.02 && this.running) {
-      const throttleOpen = Math.pow(this.sThrottle, 0.72) * (0.35 + this.sLoad * 0.75) + this.throttleSurge * 0.48;
+      const throttleOpen =
+        Math.pow(this.sThrottle, 0.72) * (0.35 + this.sLoad * 0.75) +
+        overrunFloor * (cfg.isDiesel ? 0.18 : 0.12) +
+        this.throttleSurge * 0.48;
       const suctionMod = 0.52 + 0.48 * Math.sin(crankRad * fireOrder + 1.0);
       const rawIn = intakeAir * suctionMod + orderWave * 0.34;
       const inDel = this.intakeDelay.read((1.9 + (1 - rpmNorm * 0.32) * 2.1) * 0.001 * this.sr);
@@ -1979,9 +2029,10 @@ export class EngineDspCore {
       wDef = 1.35;
     }
 
-    // Dynamic headroom: breathing idle -> thunderous WOT load surge!
+    // Dynamic headroom: breathing idle -> full resonant overrun coast-down -> thunderous WOT load surge!
     const dynamicGain =
-      (0.45 + this.sLoad * 0.4 + this.sThrottle * 0.34 + rpmNorm * 0.22) * (1 + leakSev * 0.24);
+      (0.45 + this.sLoad * 0.38 + this.sThrottle * 0.3 + rpmNorm * 0.24 + overrunFloor * 0.18) *
+      (1 + leakSev * 0.24);
 
     let mixL =
       (exL * wEx + intakeOut * wIn + mechOut * wMech + inductionOut * wInd + defectOutL * wDef) *

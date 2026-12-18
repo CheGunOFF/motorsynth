@@ -15,8 +15,14 @@ import {
   randomizeEngineDefects,
 } from '../engine/defects';
 import {
+  extractConstraintsFromConfig,
   generateRandomHybridEngine,
   generateWildExperimentalEngine,
+  hasActiveLabConstraints,
+  type LabFuelFilter,
+  type LabGeneratorCategory,
+  type LabGeneratorConstraints,
+  type LabLayoutGroup,
   randomizeSoundTone,
   RESET_SOUND_LAB_PATCH,
 } from '../engine/soundRandomizer';
@@ -97,11 +103,21 @@ export const EngineControlsSidebar: React.FC<EngineControlsSidebarProps> = ({
 }) => {
   const { t } = useI18n();
   const [internalTab, setInternalTab] = useState<SidebarTabId>('engine');
+  const [labConstraints, setLabConstraints] = useState<LabGeneratorConstraints>({});
   const tab = externalTab ?? internalTab;
   const setTab = (nextTab: SidebarTabId) => {
     setInternalTab(nextTab);
     onTabChange?.(nextTab);
   };
+  const hasLabFilters = hasActiveLabConstraints(labConstraints);
+  const updateLabConstraint = (patch: Partial<LabGeneratorConstraints>) =>
+    setLabConstraints((prev) => ({ ...prev, ...patch }));
+  const dispPresets = [0.1, 0.25, 0.5, 0.6, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.4, 5.0, 6.0, 6.7, 8.0, 10.0, 12.0, 15.0, 18.0, 24.0];
+  const dispOptions =
+    typeof labConstraints.displacementL === 'number' &&
+    !dispPresets.some((d) => Math.abs(d - labConstraints.displacementL!) < 0.005)
+      ? [...dispPresets, labConstraints.displacementL].sort((a, b) => a - b)
+      : dispPresets;
 
   const applyFullConfig = (next: EngineConfig) => {
     if (onReplaceConfig) {
@@ -151,7 +167,7 @@ export const EngineControlsSidebar: React.FC<EngineControlsSidebarProps> = ({
                     aria-selected={isSelected}
                     type="button"
                     onClick={() => setTab(item.id)}
-                    className={`relative px-1 py-2 text-[11px] font-semibold rounded transition-colors whitespace-nowrap truncate shrink-0 cursor-pointer ${
+                    className={`relative px-0.5 py-2 text-[10px] font-semibold rounded transition-colors whitespace-nowrap truncate shrink-0 cursor-pointer ${
                       isSelected
                         ? item.id === 'defects' && health.status === 'critical'
                           ? 'bg-red-500 text-slate-950'
@@ -591,10 +607,180 @@ export const EngineControlsSidebar: React.FC<EngineControlsSidebarProps> = ({
                   {t.sidebar.resetTone}
                 </button>
               </div>
+              <div className="bg-[#0A0C10] border border-[#232836] rounded p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-300">{t.sidebar.genFilterTitle}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setLabConstraints(extractConstraintsFromConfig(config))}
+                      className="text-[10px] font-medium text-sky-400 hover:text-sky-300 transition-colors cursor-pointer"
+                    >
+                      {t.sidebar.genFromCurrent}
+                    </button>
+                    {hasLabFilters && (
+                      <button
+                        type="button"
+                        onClick={() => setLabConstraints({})}
+                        className="text-[10px] font-medium text-slate-400 hover:text-amber-400 transition-colors cursor-pointer"
+                      >
+                        {t.sidebar.genResetFilter}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="lab-gen-category" className="block text-[10px] text-slate-400">
+                    {t.sidebar.genCategory}
+                  </label>
+                  <select
+                    id="lab-gen-category"
+                    value={labConstraints.category ?? 'any'}
+                    onChange={(e) => updateLabConstraint({ category: e.target.value as LabGeneratorCategory })}
+                    className={`w-full bg-[#11141B] border rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 ${
+                      labConstraints.category && labConstraints.category !== 'any'
+                        ? 'border-amber-500/70 text-amber-200'
+                        : 'border-[#2A3142] text-slate-200'
+                    }`}
+                  >
+                    <option value="any">{t.sidebar.genAny}</option>
+                    <option value="auto">{t.sidebar.genCatAuto}</option>
+                    <option value="tractor">{t.sidebar.genCatTractor}</option>
+                    <option value="heavy_truck">{t.sidebar.genCatHeavyTruck}</option>
+                    <option value="monster">{t.sidebar.genCatMonster}</option>
+                    <option value="moto">{t.sidebar.genCatMoto}</option>
+                    <option value="small_tool">{t.sidebar.genCatSmallTool}</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="space-y-1">
+                    <label htmlFor="lab-gen-fuel" className="block text-[10px] text-slate-400">
+                      {t.sidebar.genFuel}
+                    </label>
+                    <select
+                      id="lab-gen-fuel"
+                      value={labConstraints.fuel ?? 'any'}
+                      onChange={(e) => updateLabConstraint({ fuel: e.target.value as LabFuelFilter })}
+                      className={`w-full bg-[#11141B] border rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 ${
+                        labConstraints.fuel && labConstraints.fuel !== 'any'
+                          ? 'border-amber-500/70 text-amber-200'
+                          : 'border-[#2A3142] text-slate-200'
+                      }`}
+                    >
+                      <option value="any">{t.sidebar.genAny}</option>
+                      <option value="petrol">{t.sidebar.genFuelPetrol}</option>
+                      <option value="diesel">{t.sidebar.genFuelDiesel}</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="lab-gen-induction" className="block text-[10px] text-slate-400">
+                      {t.sidebar.genInduction}
+                    </label>
+                    <select
+                      id="lab-gen-induction"
+                      value={labConstraints.induction ?? 'any'}
+                      onChange={(e) => updateLabConstraint({ induction: e.target.value as 'any' | InductionType })}
+                      className={`w-full bg-[#11141B] border rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 ${
+                        labConstraints.induction && labConstraints.induction !== 'any'
+                          ? 'border-amber-500/70 text-amber-200'
+                          : 'border-[#2A3142] text-slate-200'
+                      }`}
+                    >
+                      <option value="any">{t.sidebar.genAny}</option>
+                      <option value="na">{t.enums.induction.na}</option>
+                      <option value="turbo">{t.enums.induction.turbo}</option>
+                      <option value="supercharger">{t.enums.induction.supercharger}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="space-y-1">
+                    <label htmlFor="lab-gen-layout" className="block text-[10px] text-slate-400">
+                      {t.sidebar.genLayout}
+                    </label>
+                    <select
+                      id="lab-gen-layout"
+                      value={labConstraints.layoutGroup ?? 'any'}
+                      onChange={(e) => updateLabConstraint({ layoutGroup: e.target.value as LabLayoutGroup })}
+                      className={`w-full bg-[#11141B] border rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 ${
+                        labConstraints.layoutGroup && labConstraints.layoutGroup !== 'any'
+                          ? 'border-amber-500/70 text-amber-200'
+                          : 'border-[#2A3142] text-slate-200'
+                      }`}
+                    >
+                      <option value="any">{t.sidebar.genAny}</option>
+                      <option value="inline">{t.sidebar.genLayoutInline}</option>
+                      <option value="v">{t.sidebar.genLayoutV}</option>
+                      <option value="boxer">{t.sidebar.genLayoutBoxer}</option>
+                      <option value="rotary">{t.sidebar.genLayoutRotary}</option>
+                      <option value="two_stroke">{t.sidebar.genLayout2T}</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="lab-gen-cylinders" className="block text-[10px] text-slate-400">
+                      {t.sidebar.genCylinders}
+                    </label>
+                    <select
+                      id="lab-gen-cylinders"
+                      value={typeof labConstraints.cylinders === 'number' ? String(labConstraints.cylinders) : 'any'}
+                      onChange={(e) =>
+                        updateLabConstraint({
+                          cylinders: e.target.value === 'any' ? 'any' : parseInt(e.target.value, 10),
+                        })
+                      }
+                      className={`w-full bg-[#11141B] border rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 ${
+                        typeof labConstraints.cylinders === 'number'
+                          ? 'border-amber-500/70 text-amber-200'
+                          : 'border-[#2A3142] text-slate-200'
+                      }`}
+                    >
+                      <option value="any">{t.sidebar.genAny}</option>
+                      {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                        <option key={n} value={n}>
+                          {n} {t.units.cylShort}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="lab-gen-disp" className="block text-[10px] text-slate-400">
+                    {t.sidebar.genDisplacement}
+                  </label>
+                  <select
+                    id="lab-gen-disp"
+                    value={typeof labConstraints.displacementL === 'number' ? String(labConstraints.displacementL) : 'any'}
+                    onChange={(e) =>
+                      updateLabConstraint({
+                        displacementL: e.target.value === 'any' ? null : parseFloat(e.target.value),
+                      })
+                    }
+                    className={`w-full bg-[#11141B] border rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 ${
+                      typeof labConstraints.displacementL === 'number'
+                        ? 'border-amber-500/70 text-amber-200'
+                        : 'border-[#2A3142] text-slate-200'
+                    }`}
+                  >
+                    <option value="any">{t.sidebar.genAny}</option>
+                    {dispOptions.map((liters) => (
+                      <option key={liters} value={String(liters)}>
+                        {formatDisplacementLocalized(liters, t)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => applyFullConfig(generateRandomHybridEngine(config))}
+                  onClick={() => applyFullConfig(generateRandomHybridEngine(config, Math.random, labConstraints))}
                   className="w-full px-3 py-2 text-xs font-semibold rounded bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors cursor-pointer text-left flex items-center justify-between"
                 >
                   <span>{t.sidebar.randomHybrid}</span>
@@ -610,7 +796,7 @@ export const EngineControlsSidebar: React.FC<EngineControlsSidebarProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyFullConfig(generateWildExperimentalEngine(config))}
+                    onClick={() => applyFullConfig(generateWildExperimentalEngine(config, Math.random, labConstraints))}
                     className="px-2.5 py-2 text-xs font-medium rounded border border-[#2D3548] bg-[#0A0C10] text-slate-200 hover:border-rose-500/70 hover:text-rose-300 transition-colors cursor-pointer"
                   >
                     {t.sidebar.fullChaos}
