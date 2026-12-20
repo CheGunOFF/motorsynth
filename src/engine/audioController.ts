@@ -110,6 +110,9 @@ export class EngineAudioController {
   private latestConfig: EngineConfig | null = null;
   private latestState: DspRuntimeState = {};
   private volume = 0.85;
+  private previewSource: AudioBufferSourceNode | null = null;
+  private previewGain: GainNode | null = null;
+  private previewRequestId = 0;
 
   async init(initialConfig: EngineConfig): Promise<void> {
     this.latestConfig = initialConfig;
@@ -225,7 +228,33 @@ export class EngineAudioController {
     return this.analyser;
   }
 
-  async previewBuffer(samples: Float32Array, sampleRate: number): Promise<void> {
+  stopPreview(): void {
+    this.previewRequestId += 1;
+    if (this.previewSource) {
+      try {
+        this.previewSource.onended = null;
+        this.previewSource.stop();
+        this.previewSource.disconnect();
+      } catch {
+        // Ignore if already stopped
+      }
+      this.previewSource = null;
+    }
+    if (this.previewGain) {
+      try {
+        this.previewGain.disconnect();
+      } catch {
+        // Ignore if already disconnected
+      }
+      this.previewGain = null;
+    }
+  }
+
+  async previewBuffer(samples: Float32Array, sampleRate: number, onEnded?: () => void): Promise<void> {
+    // Always interrupt any previously playing rendered preview clip
+    this.stopPreview();
+    const reqId = this.previewRequestId;
+
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -235,6 +264,11 @@ export class EngineAudioController {
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume();
     }
+    // Abort if stopped or superseded by a newer preview request while resuming
+    if (this.previewRequestId !== reqId) {
+      return;
+    }
+
     const buf = this.ctx.createBuffer(1, samples.length, sampleRate);
     buf.getChannelData(0).set(samples);
     const src = this.ctx.createBufferSource();
@@ -243,10 +277,28 @@ export class EngineAudioController {
     g.gain.value = Math.min(1, this.volume);
     src.connect(g);
     g.connect(this.ctx.destination);
+
+    src.onended = () => {
+      if (this.previewSource === src) {
+        this.previewSource = null;
+        this.previewGain = null;
+        try {
+          src.disconnect();
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+        onEnded?.();
+      }
+    };
+
+    this.previewSource = src;
+    this.previewGain = g;
     src.start();
   }
 
   dispose(): void {
+    this.stopPreview();
     if (this.workletNode) {
       this.workletNode.disconnect();
       this.workletNode = null;

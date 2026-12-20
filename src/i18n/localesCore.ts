@@ -297,6 +297,12 @@ export const EN_DICT: TranslationDict = {
     downloadZip: 'Download Game Pack (.ZIP)',
     listen: 'Listen',
     donePrefix: 'Ready:',
+    tabStats: 'Stats',
+    coffeePromptTitle: 'Enjoying MotorSynth?',
+    coffeePromptBody: 'MotorSynth is free and open-source. If these engine sounds help your project, consider buying a coffee before downloading.',
+    coffeePromptCta: 'Buy me a coffee & Download',
+    coffeePromptSkip: 'No thanks, download without coffee',
+    stopPreview: 'Stop',
   },
   aiTab: {
     discoveryTitle: 'AI Agent Discovery Endpoints & Schemas',
@@ -358,6 +364,7 @@ export const EN_DICT: TranslationDict = {
     controls: 'Controls: W / Space — Gas · S — Brake · Q / E — Gears · R — Ignition',
     licenseNote: 'MIT License · Free for commercial use with attribution to devcheg.com',
     scrollTop: 'Back to top',
+    supportCoffee: 'Buy me a coffee',
   },
   enums: {
     layout: {
@@ -764,6 +771,12 @@ export const FR_DICT: TranslationDict = {
     downloadZip: 'Télécharger le pack (.ZIP)',
     listen: 'Écouter',
     donePrefix: 'Prêt :',
+    tabStats: 'Stats',
+    coffeePromptTitle: 'Vous aimez MotorSynth ?',
+    coffeePromptBody: 'MotorSynth est gratuit et open-source. Si ces sons vous aident, vous pouvez m’offrir un café avant de télécharger.',
+    coffeePromptCta: 'M’offrir un café et télécharger',
+    coffeePromptSkip: 'Non merci, télécharger sans café',
+    stopPreview: 'Arrêter',
   },
   aiTab: {
     discoveryTitle: 'Points d’entrée et schémas pour agents IA',
@@ -825,6 +838,7 @@ export const FR_DICT: TranslationDict = {
     controls: 'Commandes : W / Espace — Gaz · S — Frein · Q / E — Rapports · R — Contact',
     licenseNote: 'Licence MIT · Usage commercial libre avec mention de devcheg.com',
     scrollTop: 'Haut de page',
+    supportCoffee: 'M’offrir un café',
   },
   enums: {
     layout: {
@@ -1231,6 +1245,12 @@ export const RU_DICT: TranslationDict = {
     downloadZip: 'Скачать игровой пакет (.ZIP)',
     listen: 'Слушать',
     donePrefix: 'Готово:',
+    tabStats: 'Статистика',
+    coffeePromptTitle: 'Нравится MotorSynth?',
+    coffeePromptBody: 'MotorSynth бесплатен и открыт под MIT. Если звуки пригодятся вашему проекту, вы можете угостить автора кофе перед скачиванием.',
+    coffeePromptCta: 'Угостить кофе и скачать',
+    coffeePromptSkip: 'Нет спасибо, я скачаю без кофе',
+    stopPreview: 'Стоп',
   },
   aiTab: {
     discoveryTitle: 'Точки входа для ИИ-агентов (Discovery & Schemas)',
@@ -1292,6 +1312,7 @@ export const RU_DICT: TranslationDict = {
     controls: 'Управление: W / Пробел — газ · S — тормоз · Q / E — передачи · R — зажигание',
     licenseNote: 'Лицензия MIT · Свободное коммерческое использование с указанием автора devcheg.com',
     scrollTop: 'Наверх',
+    supportCoffee: 'Угостить кофе',
   },
   enums: {
     layout: {
@@ -1698,6 +1719,12 @@ export const ES_DICT: TranslationDict = {
     downloadZip: 'Descargar pack (.ZIP)',
     listen: 'Escuchar',
     donePrefix: 'Listo:',
+    tabStats: 'Estadísticas',
+    coffeePromptTitle: '¿Te gusta MotorSynth?',
+    coffeePromptBody: 'MotorSynth es gratis y open-source. Si estos sonidos te sirven, puedes invitarme un café antes de descargar.',
+    coffeePromptCta: 'Invítame un café y descargar',
+    coffeePromptSkip: 'No gracias, descargar sin café',
+    stopPreview: 'Detener',
   },
   aiTab: {
     discoveryTitle: 'Endpoints y esquemas para agentes IA',
@@ -1759,6 +1786,7 @@ export const ES_DICT: TranslationDict = {
     controls: 'Controles: W / Espacio — Gas · S — Freno · Q / E — Marchas · R — Arranque',
     licenseNote: 'Licencia MIT · Uso comercial libre citando a devcheg.com',
     scrollTop: 'Volver arriba',
+    supportCoffee: 'Invítame un café',
   },
   enums: {
     layout: {
@@ -2129,6 +2157,12 @@ export const DE_DICT: TranslationDict = {
     downloadZip: 'Spiele-Paket (.ZIP)',
     listen: 'Anhören',
     donePrefix: 'Fertig:',
+    tabStats: 'Statistik',
+    coffeePromptTitle: 'Gefällt dir MotorSynth?',
+    coffeePromptBody: 'MotorSynth ist kostenlos und Open-Source. Wenn dir die Sounds helfen, gib mir vor dem Download gern einen Kaffee aus.',
+    coffeePromptCta: 'Kaffee ausgeben & laden',
+    coffeePromptSkip: 'Nein danke, ohne Kaffee laden',
+    stopPreview: 'Stopp',
   },
   aiTab: {
     discoveryTitle: 'KI-Agenten Endpunkte & Schemas',
@@ -2190,6 +2224,7 @@ export const DE_DICT: TranslationDict = {
     controls: 'Steuerung: W / Leertaste — Gas · S — Bremse · Q / E — Gänge · R — Zündung',
     licenseNote: 'MIT-Lizenz · Kommerzielle Nutzung frei mit Nennung von devcheg.com',
     scrollTop: 'Nach oben',
+    supportCoffee: 'Kaffee ausgeben',
   },
   enums: {
     layout: {

@@ -26,6 +26,7 @@ import {
   randomizeSoundTone,
   RESET_SOUND_LAB_PATCH,
 } from '../engine/soundRandomizer';
+import { trackAnalyticsEvent } from '../lib/analytics';
 import {
   CylinderLayout,
   EngineConfig,
@@ -101,7 +102,7 @@ export const EngineControlsSidebar: React.FC<EngineControlsSidebarProps> = ({
   activeTab: externalTab,
   onTabChange,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [internalTab, setInternalTab] = useState<SidebarTabId>('engine');
   const [labConstraints, setLabConstraints] = useState<LabGeneratorConstraints>({});
   const tab = externalTab ?? internalTab;
@@ -780,7 +781,18 @@ export const EngineControlsSidebar: React.FC<EngineControlsSidebarProps> = ({
               <div className="grid grid-cols-1 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => applyFullConfig(generateRandomHybridEngine(config, Math.random, labConstraints))}
+                  onClick={() => {
+                    const next = generateRandomHybridEngine(config, Math.random, labConstraints);
+                    applyFullConfig(next);
+                    void trackAnalyticsEvent({
+                      eventType: 'lab_generate',
+                      presetId: next.id,
+                      presetName: next.name,
+                      mode: 'hybrid',
+                      source: 'lab',
+                      lang,
+                    });
+                  }}
                   className="w-full px-3 py-2 text-xs font-semibold rounded bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors cursor-pointer text-left flex items-center justify-between"
                 >
                   <span>{t.sidebar.randomHybrid}</span>
@@ -789,14 +801,35 @@ export const EngineControlsSidebar: React.FC<EngineControlsSidebarProps> = ({
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => onChange(randomizeSoundTone(config))}
+                    onClick={() => {
+                      onChange(randomizeSoundTone(config));
+                      void trackAnalyticsEvent({
+                        eventType: 'lab_generate',
+                        presetId: config.id,
+                        presetName: config.name,
+                        mode: 'tone',
+                        source: 'lab',
+                        lang,
+                      });
+                    }}
                     className="px-2.5 py-2 text-xs font-medium rounded border border-[#2D3548] bg-[#0A0C10] text-slate-200 hover:border-amber-500/70 hover:text-amber-300 transition-colors cursor-pointer"
                   >
                     {t.sidebar.randomTone}
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyFullConfig(generateWildExperimentalEngine(config, Math.random, labConstraints))}
+                    onClick={() => {
+                      const next = generateWildExperimentalEngine(config, Math.random, labConstraints);
+                      applyFullConfig(next);
+                      void trackAnalyticsEvent({
+                        eventType: 'lab_generate',
+                        presetId: next.id,
+                        presetName: next.name,
+                        mode: 'wild',
+                        source: 'lab',
+                        lang,
+                      });
+                    }}
                     className="px-2.5 py-2 text-xs font-medium rounded border border-[#2D3548] bg-[#0A0C10] text-slate-200 hover:border-rose-500/70 hover:text-rose-300 transition-colors cursor-pointer"
                   >
                     {t.sidebar.fullChaos}

@@ -1,0 +1,233 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidVisitorKey(id) {
+      return id is string && id.size() >= 8 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'prizrak95r@gmail.com';
+    }
+
+    function isValidEventType(val) {
+      return val is string && val in [
+        'export_generate',
+        'export_download_zip',
+        'export_download_wav',
+        'export_download_manifest',
+        'coffee_click',
+        'coffee_skip',
+        'lab_generate',
+        'preset_save',
+        'api_test'
+      ];
+    }
+
+    function isNonNegNumber(val) {
+      return val is number && val >= 0 && val <= 100000000;
+    }
+
+    function isStepIncrement(nextVal, prevVal) {
+      return isNonNegNumber(nextVal) && nextVal >= prevVal && nextVal <= prevVal + 1;
+    }
+
+    // Validation Blueprint: AnalyticsTotals
+    function isValidAnalyticsTotals(data) {
+      return data.keys().hasAll([
+          'exportsGenerated', 'downloadsZip', 'downloadsWav', 'downloadsManifest',
+          'coffeeClicks', 'coffeeSkips', 'labGenerations', 'presetSaves',
+          'apiTests', 'uniqueVisitors', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'exportsGenerated', 'downloadsZip', 'downloadsWav', 'downloadsManifest',
+          'coffeeClicks', 'coffeeSkips', 'labGenerations', 'presetSaves',
+          'apiTests', 'uniqueVisitors', 'updatedAt'
+        ])
+        && isNonNegNumber(data.exportsGenerated)
+        && isNonNegNumber(data.downloadsZip)
+        && isNonNegNumber(data.downloadsWav)
+        && isNonNegNumber(data.downloadsManifest)
+        && isNonNegNumber(data.coffeeClicks)
+        && isNonNegNumber(data.coffeeSkips)
+        && isNonNegNumber(data.labGenerations)
+        && isNonNegNumber(data.presetSaves)
+        && isNonNegNumber(data.apiTests)
+        && isNonNegNumber(data.uniqueVisitors)
+        && data.updatedAt is timestamp;
+    }
+
+    function isInitialTotals(data) {
+      return data.exportsGenerated <= 1
+        && data.downloadsZip <= 1
+        && data.downloadsWav <= 1
+        && data.downloadsManifest <= 1
+        && data.coffeeClicks <= 1
+        && data.coffeeSkips <= 1
+        && data.labGenerations <= 1
+        && data.presetSaves <= 1
+        && data.apiTests <= 1
+        && data.uniqueVisitors <= 1;
+    }
+
+    // Validation Blueprint: AnalyticsVisitor
+    function isValidAnalyticsVisitor(data) {
+      return data.keys().hasAll([
+          'visitorId', 'displayName', 'isAuthenticated', 'totalActions',
+          'exportsGenerated', 'downloadsTotal', 'coffeeClicks', 'coffeeSkips',
+          'labGenerations', 'lastPresetId', 'lastPresetName', 'lastEvent',
+          'lang', 'firstSeenAt', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'visitorId', 'displayName', 'userUid', 'email', 'isAuthenticated',
+          'totalActions', 'exportsGenerated', 'downloadsTotal', 'coffeeClicks',
+          'coffeeSkips', 'labGenerations', 'lastPresetId', 'lastPresetName',
+          'lastEvent', 'lang', 'firstSeenAt', 'lastSeenAt'
+        ])
+        && isValidVisitorKey(data.visitorId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('userUid' in data) || (isSignedIn() && data.userUid is string && data.userUid.size() <= 128 && data.userUid == request.auth.uid))
+        && (!('email' in data) || (isSignedIn() && request.auth.token.email_verified == true && data.email is string && data.email.size() <= 160 && data.email == request.auth.token.email))
+        && data.isAuthenticated is bool
+        && isNonNegNumber(data.totalActions)
+        && isNonNegNumber(data.exportsGenerated)
+        && isNonNegNumber(data.downloadsTotal)
+        && isNonNegNumber(data.coffeeClicks)
+        && isNonNegNumber(data.coffeeSkips)
+        && isNonNegNumber(data.labGenerations)
+        && data.lastPresetId is string && data.lastPresetId.size() <= 80
+        && data.lastPresetName is string && data.lastPresetName.size() <= 100
+        && isValidEventType(data.lastEvent)
+        && data.lang is string && data.lang.size() <= 10
+        && data.firstSeenAt is timestamp
+        && data.lastSeenAt is timestamp;
+    }
+
+    // Validation Blueprint: AnalyticsEvent
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll([
+          'visitorId', 'displayName', 'eventType', 'presetId',
+          'presetName', 'mode', 'source', 'lang', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'visitorId', 'displayName', 'userUid', 'eventType', 'presetId',
+          'presetName', 'mode', 'source', 'lang', 'createdAt'
+        ])
+        && isValidVisitorKey(data.visitorId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('userUid' in data) || (isSignedIn() && data.userUid is string && data.userUid.size() <= 128 && data.userUid == request.auth.uid))
+        && isValidEventType(data.eventType)
+        && data.presetId is string && data.presetId.size() <= 80
+        && data.presetName is string && data.presetName.size() <= 100
+        && data.mode is string && data.mode.size() <= 40
+        && data.source is string && data.source.size() <= 40
+        && data.lang is string && data.lang.size() <= 10
+        && data.createdAt is timestamp;
+    }
+
+    // Singleton global counters: public atomic +1 increment only, admin read only
+    match /analytics_totals/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(docId)
+        && docId == 'global'
+        && isValidAnalyticsTotals(incoming())
+        && isInitialTotals(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && docId == 'global'
+        && isValidAnalyticsTotals(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'exportsGenerated', 'downloadsZip', 'downloadsWav', 'downloadsManifest',
+          'coffeeClicks', 'coffeeSkips', 'labGenerations', 'presetSaves',
+          'apiTests', 'uniqueVisitors', 'updatedAt'
+        ])
+        && isStepIncrement(incoming().exportsGenerated, existing().exportsGenerated)
+        && isStepIncrement(incoming().downloadsZip, existing().downloadsZip)
+        && isStepIncrement(incoming().downloadsWav, existing().downloadsWav)
+        && isStepIncrement(incoming().downloadsManifest, existing().downloadsManifest)
+        && isStepIncrement(incoming().coffeeClicks, existing().coffeeClicks)
+        && isStepIncrement(incoming().coffeeSkips, existing().coffeeSkips)
+        && isStepIncrement(incoming().labGenerations, existing().labGenerations)
+        && isStepIncrement(incoming().presetSaves, existing().presetSaves)
+        && isStepIncrement(incoming().apiTests, existing().apiTests)
+        && isStepIncrement(incoming().uniqueVisitors, existing().uniqueVisitors)
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Per-visitor summaries: write-only counters for visitors, strictly admin-readable (PII isolated)
+    match /analytics_visitors/{visitorId} {
+      allow get: if isValidId(visitorId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(visitorId)
+        && isValidVisitorKey(visitorId)
+        && isValidAnalyticsVisitor(incoming())
+        && incoming().visitorId == visitorId
+        && incoming().totalActions == 1
+        && incoming().exportsGenerated <= 1
+        && incoming().downloadsTotal <= 1
+        && incoming().coffeeClicks <= 1
+        && incoming().coffeeSkips <= 1
+        && incoming().labGenerations <= 1
+        && incoming().firstSeenAt == request.time
+        && incoming().lastSeenAt == request.time;
+      allow update: if isValidId(visitorId)
+        && isValidVisitorKey(visitorId)
+        && isValidAnalyticsVisitor(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'userUid', 'email', 'isAuthenticated', 'totalActions',
+          'exportsGenerated', 'downloadsTotal', 'coffeeClicks', 'coffeeSkips',
+          'labGenerations', 'lastPresetId', 'lastPresetName', 'lastEvent',
+          'lang', 'lastSeenAt'
+        ])
+        && incoming().visitorId == existing().visitorId
+        && incoming().firstSeenAt == existing().firstSeenAt
+        && (!('userUid' in existing()) || incoming().userUid == existing().userUid)
+        && (!('email' in existing()) || incoming().email == existing().email)
+        && incoming().totalActions == existing().totalActions + 1
+        && isStepIncrement(incoming().exportsGenerated, existing().exportsGenerated)
+        && isStepIncrement(incoming().downloadsTotal, existing().downloadsTotal)
+        && isStepIncrement(incoming().coffeeClicks, existing().coffeeClicks)
+        && isStepIncrement(incoming().coffeeSkips, existing().coffeeSkips)
+        && isStepIncrement(incoming().labGenerations, existing().labGenerations)
+        && incoming().lastSeenAt == request.time;
+      allow delete: if false;
+    }
+
+    // Append-only immutable event audit log: admin read only
+    match /analytics_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId)
+        && isValidAnalyticsEvent(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

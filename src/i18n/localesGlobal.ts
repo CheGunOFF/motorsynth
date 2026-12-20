@@ -297,6 +297,12 @@ export const ZH_DICT: TranslationDict = {
     downloadZip: '打包下载 ZIP',
     listen: '试听',
     donePrefix: '完成',
+    tabStats: '统计',
+    coffeePromptTitle: '喜欢 MotorSynth 吗？',
+    coffeePromptBody: 'MotorSynth 免费且开源。如果这些引擎音效对你的项目有帮助，下载前不妨请我喝杯咖啡。',
+    coffeePromptCta: '请我喝咖啡并下载',
+    coffeePromptSkip: '不用了，直接下载',
+    stopPreview: '停止',
   },
   aiTab: {
     discoveryTitle: 'AI 代理与自动化发现接口',
@@ -358,6 +364,7 @@ export const ZH_DICT: TranslationDict = {
     controls: '控制：空格 = 油门 · Q/E = 换挡 · B = 刹车 · R = 重置',
     licenseNote: 'MIT 开源许可 · 允许免费商业使用，须注明作者 devcheg.com',
     scrollTop: '返回顶部',
+    supportCoffee: '请我喝杯咖啡',
   },
   enums: {
     layout: {
@@ -744,6 +751,12 @@ export const JA_DICT: TranslationDict = {
     downloadZip: 'ZIP一括ダウンロード',
     listen: '試聴',
     donePrefix: '完了',
+    tabStats: '統計',
+    coffeePromptTitle: 'MotorSynth を気に入りましたか？',
+    coffeePromptBody: 'MotorSynth は無料のオープンソースです。制作に役立つ場合はダウンロード前にコーヒーをご検討ください。',
+    coffeePromptCta: 'コーヒーをおごって保存',
+    coffeePromptSkip: 'いいえ、そのままダウンロード',
+    stopPreview: '停止',
   },
   aiTab: {
     discoveryTitle: 'AIエージェント・自動化エンドポイント',
@@ -805,6 +818,7 @@ export const JA_DICT: TranslationDict = {
     controls: '操作：Space = アクセル · Q/E = シフト · B = ブレーキ · R = リセット',
     licenseNote: 'MITライセンス · 商用利用可（著作者表記：devcheg.com）',
     scrollTop: 'トップへ戻る',
+    supportCoffee: 'コーヒーをおごる',
   },
   enums: {
     layout: {
@@ -1191,6 +1205,12 @@ export const PT_DICT: TranslationDict = {
     downloadZip: 'Baixar ZIP',
     listen: 'Ouvir',
     donePrefix: 'Pronto',
+    tabStats: 'Estatísticas',
+    coffeePromptTitle: 'Curtindo o MotorSynth?',
+    coffeePromptBody: 'O MotorSynth é gratuito e open-source. Se estes sons ajudarem seu projeto, considere pagar um café antes de baixar.',
+    coffeePromptCta: 'Pagar um café e baixar',
+    coffeePromptSkip: 'Não obrigado, baixar sem café',
+    stopPreview: 'Parar',
   },
   aiTab: {
     discoveryTitle: 'Descoberta para Agentes de IA',
@@ -1252,6 +1272,7 @@ export const PT_DICT: TranslationDict = {
     controls: 'Atalhos: Espaço = Acelerador · Q/E = Marchas · B = Freio · R = Reset',
     licenseNote: 'Licença MIT · Uso comercial gratuito com crédito a devcheg.com',
     scrollTop: 'Voltar ao topo',
+    supportCoffee: 'Pague um café',
   },
   enums: {
     layout: {
@@ -1638,6 +1659,12 @@ export const IT_DICT: TranslationDict = {
     downloadZip: 'Scarica ZIP',
     listen: 'Ascolta',
     donePrefix: 'Pronto',
+    tabStats: 'Statistiche',
+    coffeePromptTitle: 'Ti piace MotorSynth?',
+    coffeePromptBody: 'MotorSynth è gratuito e open-source. Se questi suoni ti sono utili, offrimi un caffè prima di scaricare.',
+    coffeePromptCta: 'Offrimi un caffè e scarica',
+    coffeePromptSkip: 'No grazie, scarica senza caffè',
+    stopPreview: 'Stop',
   },
   aiTab: {
     discoveryTitle: 'Endpoint per Agenti IA',
@@ -1699,6 +1726,7 @@ export const IT_DICT: TranslationDict = {
     controls: 'Comandi: Spazio = Gas · Q/E = Marce · B = Freno · R = Azzera',
     licenseNote: 'Licenza MIT · Uso commerciale gratuito con attribuzione a devcheg.com',
     scrollTop: 'Torna su',
+    supportCoffee: 'Offrimi un caffè',
   },
   enums: {
     layout: {
@@ -2085,6 +2113,12 @@ export const KO_DICT: TranslationDict = {
     downloadZip: 'ZIP 다운로드',
     listen: '미리듣기',
     donePrefix: '완료',
+    tabStats: '통계',
+    coffeePromptTitle: 'MotorSynth가 도움이 되셨나요?',
+    coffeePromptBody: 'MotorSynth는 무료 오픈소스입니다. 사운드가 도움이 되었다면 다운로드 전에 커피 한 잔 후원해 주세요.',
+    coffeePromptCta: '커피 후원하고 다운로드',
+    coffeePromptSkip: '괜찮아요, 그냥 다운로드',
+    stopPreview: '정지',
   },
   aiTab: {
     discoveryTitle: 'AI 에이전트 디스커버리 엔드포인트',
@@ -2146,6 +2180,7 @@ export const KO_DICT: TranslationDict = {
     controls: '조작: Space = 스로틀 · Q/E = 변속 · B = 브레이크 · R = 초기화',
     licenseNote: 'MIT 라이선스 · 상업적 이용 무료 (저작자 표기: devcheg.com)',
     scrollTop: '맨 위로',
+    supportCoffee: '커피 한 잔 후원',
   },
   enums: {
     layout: {

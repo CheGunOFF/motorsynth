@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Globe } from 'lucide-react';
+import { ArrowUp, Coffee, ExternalLink, Globe } from 'lucide-react';
 import { CarCabinPanel } from './components/CarCabinPanel';
 import { EngineControlsSidebar, SidebarTabId } from './components/EngineControlsSidebar';
 import { ExportStudioModal } from './components/ExportStudioModal';
@@ -9,6 +9,7 @@ import { SoundSeedPanel } from './components/SoundSeedPanel';
 import { SpectrumAnalyzer } from './components/SpectrumAnalyzer';
 import { VehicleStageCard } from './components/VehicleStageCard';
 import { EngineAudioController } from './engine/audioController';
+import { trackAnalyticsEvent } from './lib/analytics';
 import { renderAudioApiRequest, RenderApiInput } from './engine/apiService';
 import {
   calculatePowerHp,
@@ -136,6 +137,18 @@ export default function App() {
     audioRef.current.setVolume(volume);
     return audioRef.current;
   }, [volume]);
+
+  const handlePreviewAudio = useCallback(
+    async (samples: Float32Array, sampleRate: number, onEnded?: () => void) => {
+      const ctrl = await ensureAudio();
+      await ctrl.previewBuffer(samples, sampleRate, onEnded);
+    },
+    [ensureAudio]
+  );
+
+  const handleStopPreview = useCallback(() => {
+    audioRef.current?.stopPreview();
+  }, []);
 
   // Dispose AudioContext on unmount
   useEffect(() => {
@@ -634,31 +647,66 @@ export default function App() {
     <div className="min-h-screen bg-[#0A0C10] text-slate-100 flex flex-col">
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-[#0A0C10]/95 backdrop-blur border-b border-[#1E2432]">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-6">
-          {/* Zone 1: Brand Wordmark + (by devcheg.com) */}
-          <div className="flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 min-w-0">
-            <a
-              href="#bench"
-              onClick={(e) => {
-                e.preventDefault();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="font-display text-lg sm:text-xl font-bold tracking-wide text-slate-100"
-            >
-              MotorSynth
-            </a>
-            <a
-              href="https://devcheg.com"
-              target="_blank"
-              rel="noreferrer"
-              className="text-[10px] sm:text-[11px] font-medium text-slate-400 hover:text-amber-400 transition-colors"
-            >
-              (by devcheg.com)
-            </a>
-          </div>
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 xl:px-6 h-14 flex items-center justify-between gap-2 lg:gap-3 xl:gap-6">
+          {/* Zone 1: Single solid clickable 2-tier nameplate opening devcheg.com in a new tab */}
+          <a
+            href="https://devcheg.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="MotorSynth · devcheg.com"
+            className="group inline-flex flex-col rounded-lg overflow-hidden border border-[#2C3548] hover:border-amber-500/65 bg-[#0F131B] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_2px_10px_rgba(0,0,0,0.4)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_18px_rgba(245,158,11,0.16)] transition-all shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70"
+          >
+            <span className="flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 h-[27px] sm:h-[29px] group-hover:bg-white/[0.03] transition-colors">
+              <svg viewBox="0 0 24 24" fill="none" className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true">
+                <path
+                  d="M4.5 16.5a8 8 0 1 1 15 0"
+                  stroke="#94A3B8"
+                  strokeOpacity="0.65"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M15.8 7.6a8 8 0 0 1 3.7 8.9"
+                  stroke="#F59E0B"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M12 14.5l4.2-4.6"
+                  stroke="#FBBF24"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <circle cx="12" cy="14.5" r="2" fill="#F8FAFC" />
+                <path
+                  d="M6.5 19h11"
+                  stroke="#F59E0B"
+                  strokeOpacity="0.75"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span className="font-display text-[13.5px] sm:text-[15px] leading-none font-bold tracking-wide text-slate-100 group-hover:text-white transition-colors whitespace-nowrap">
+                Motor<span className="text-amber-400">Synth</span>
+              </span>
+            </span>
+
+            <span className="flex items-center justify-center gap-1 px-2 sm:px-2.5 h-[16px] sm:h-[17px] border-t border-[#252E40] group-hover:border-amber-500/50 bg-gradient-to-r from-[#141A26] via-[#1C2434] to-[#141A26] group-hover:from-amber-500/22 group-hover:via-amber-500/18 group-hover:to-amber-500/12 transition-all">
+              <span className="text-[8px] sm:text-[8.5px] font-medium lowercase tracking-[0.06em] text-slate-400 group-hover:text-amber-200/90 leading-none">
+                by
+              </span>
+              <span className="text-[8.5px] sm:text-[9.5px] font-semibold tracking-wide text-amber-400/90 group-hover:text-amber-300 leading-none whitespace-nowrap">
+                Devcheg.com
+              </span>
+              <ExternalLink
+                className="w-2 h-2 sm:w-2.5 sm:h-2.5 text-slate-400 group-hover:text-amber-300 group-hover:translate-x-[0.5px] group-hover:-translate-y-[0.5px] transition-all shrink-0"
+                aria-hidden="true"
+              />
+            </span>
+          </a>
 
           {/* Zone 2: Concise single-line nav links */}
-          <nav aria-label={t.nav.ariaLabel} className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-400">
+          <nav aria-label={t.nav.ariaLabel} className="hidden lg:flex items-center gap-3.5 xl:gap-6 text-[13px] xl:text-sm font-medium text-slate-400">
             <a
               href="#bench"
               onClick={(e) => {
@@ -734,6 +782,26 @@ export default function App() {
                 ))}
               </select>
             </div>
+            <a
+              href="https://buymeacoffee.com/devcheg"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t.footer.supportCoffee}
+              title={t.footer.supportCoffee}
+              onClick={() =>
+                void trackAnalyticsEvent({
+                  eventType: 'coffee_click',
+                  presetId: config.id,
+                  presetName: config.name,
+                  source: 'header',
+                  lang,
+                })
+              }
+              className="h-8 px-2 sm:px-2.5 lg:px-2 xl:px-3 inline-flex items-center gap-1.5 rounded bg-[#FFDD00] hover:bg-[#FFE640] text-[#0A0C10] text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <Coffee className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline lg:hidden xl:inline">{t.footer.supportCoffee}</span>
+            </a>
             <button
               type="button"
               onClick={() => {
@@ -889,15 +957,24 @@ export default function App() {
           activeConfig={config}
           savedPresets={savedPresets}
           onSelectPreset={handleSelectPreset}
-          onSavePreset={(name) => setSavedPresets(saveUserPreset(name, config))}
+          onSavePreset={(name) => {
+            setSavedPresets(saveUserPreset(name, config));
+            void trackAnalyticsEvent({
+              eventType: 'preset_save',
+              presetId: config.id,
+              presetName: name || config.name,
+              source: 'library',
+              lang,
+            });
+          }}
           onDeletePreset={(id) => setSavedPresets(deleteUserPreset(id))}
           onImportPreset={(imported) => handleSelectPreset(imported)}
         />
       </main>
 
       <footer className="border-t border-[#1E2432] py-5 mt-8">
-        <div className="max-w-[1440px] mx-auto px-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="max-w-[1440px] mx-auto px-5 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span>MotorSynth · {t.footer.tagline}</span>
             <span className="text-slate-600">·</span>
             <a
@@ -909,7 +986,27 @@ export default function App() {
               {t.footer.licenseNote}
             </a>
           </div>
-          <span className="font-mono-num">{t.footer.controls}</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <a
+              href="https://buymeacoffee.com/devcheg"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() =>
+                void trackAnalyticsEvent({
+                  eventType: 'coffee_click',
+                  presetId: config.id,
+                  presetName: config.name,
+                  source: 'footer',
+                  lang,
+                })
+              }
+              className="inline-flex items-center gap-1.5 text-[#FFDD00] hover:text-[#FFE640] font-medium transition-colors whitespace-nowrap"
+            >
+              <Coffee className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{t.footer.supportCoffee}</span>
+            </a>
+            <span className="font-mono-num whitespace-nowrap">{t.footer.controls}</span>
+          </div>
         </div>
       </footer>
 
@@ -932,10 +1029,8 @@ export default function App() {
         config={config}
         currentSeed={currentSeed}
         roadSettings={roadSettings}
-        onPreviewAudio={async (samples, sampleRate) => {
-          const ctrl = await ensureAudio();
-          await ctrl.previewBuffer(samples, sampleRate);
-        }}
+        onPreviewAudio={handlePreviewAudio}
+        onStopPreview={handleStopPreview}
       />
     </div>
   );

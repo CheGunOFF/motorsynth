@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "AnalyticsTotals": {
+      "title": "AnalyticsTotals",
+      "description": "Global aggregate usage counters for MotorSynth actions.",
+      "type": "object",
+      "properties": {
+        "exportsGenerated": { "type": "number", "description": "Total export bundle generations." },
+        "downloadsZip": { "type": "number", "description": "Total ZIP archive downloads." },
+        "downloadsWav": { "type": "number", "description": "Total individual WAV downloads." },
+        "downloadsManifest": { "type": "number", "description": "Total JSON manifest downloads." },
+        "coffeeClicks": { "type": "number", "description": "Total Buy Me a Coffee button clicks." },
+        "coffeeSkips": { "type": "number", "description": "Total times users skipped coffee at export." },
+        "labGenerations": { "type": "number", "description": "Total Sound Lab generations." },
+        "presetSaves": { "type": "number", "description": "Total custom preset saves." },
+        "apiTests": { "type": "number", "description": "Total API test runs." },
+        "uniqueVisitors": { "type": "number", "description": "Total unique tracked visitors." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest update." }
+      },
+      "required": [
+        "exportsGenerated",
+        "downloadsZip",
+        "downloadsWav",
+        "downloadsManifest",
+        "coffeeClicks",
+        "coffeeSkips",
+        "labGenerations",
+        "presetSaves",
+        "apiTests",
+        "uniqueVisitors",
+        "updatedAt"
+      ]
+    },
+    "AnalyticsVisitor": {
+      "title": "AnalyticsVisitor",
+      "description": "Per-visitor or signed-in user action summary (admin-readable only).",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "isAuthenticated": { "type": "boolean" },
+        "totalActions": { "type": "number" },
+        "exportsGenerated": { "type": "number" },
+        "downloadsTotal": { "type": "number" },
+        "coffeeClicks": { "type": "number" },
+        "coffeeSkips": { "type": "number" },
+        "labGenerations": { "type": "number" },
+        "lastPresetId": { "type": "string", "maxLength": 80 },
+        "lastPresetName": { "type": "string", "maxLength": 100 },
+        "lastEvent": {
+          "type": "string",
+          "enum": [
+            "export_generate",
+            "export_download_zip",
+            "export_download_wav",
+            "export_download_manifest",
+            "coffee_click",
+            "coffee_skip",
+            "lab_generate",
+            "preset_save",
+            "api_test"
+          ]
+        },
+        "lang": { "type": "string", "maxLength": 10 },
+        "firstSeenAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitorId",
+        "displayName",
+        "isAuthenticated",
+        "totalActions",
+        "exportsGenerated",
+        "downloadsTotal",
+        "coffeeClicks",
+        "coffeeSkips",
+        "labGenerations",
+        "lastPresetId",
+        "lastPresetName",
+        "lastEvent",
+        "lang",
+        "firstSeenAt",
+        "lastSeenAt"
+      ]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Append-only immutable event log for generations, downloads, and coffee actions.",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "export_generate",
+            "export_download_zip",
+            "export_download_wav",
+            "export_download_manifest",
+            "coffee_click",
+            "coffee_skip",
+            "lab_generate",
+            "preset_save",
+            "api_test"
+          ]
+        },
+        "presetId": { "type": "string", "maxLength": 80 },
+        "presetName": { "type": "string", "maxLength": 100 },
+        "mode": { "type": "string", "maxLength": 40 },
+        "source": { "type": "string", "maxLength": 40 },
+        "lang": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitorId",
+        "displayName",
+        "eventType",
+        "presetId",
+        "presetName",
+        "mode",
+        "source",
+        "lang",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/analytics_totals/{docId}": {
+      "schema": { "$ref": "#/entities/AnalyticsTotals" },
+      "description": "Singleton global counters document ('global') incremented atomically on user actions."
+    },
+    "/analytics_visitors/{visitorId}": {
+      "schema": { "$ref": "#/entities/AnalyticsVisitor" },
+      "description": "Per-visitor aggregate statistics and identity metadata (admin read only)."
+    },
+    "/analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Append-only event log of generations, downloads, and coffee interactions (admin read only)."
+    }
+  }
+}

@@ -6,11 +6,12 @@ import { ENGINE_PRESETS } from '../engine/presets';
 import { EngineConfig, ExportMode } from '../engine/types';
 import { formatFileSizeLocalized, getPresetLocalized } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { trackAnalyticsEvent } from '../lib/analytics';
 
 interface AiToolsTabProps {
   config: EngineConfig;
   currentSeed: string;
-  onPreviewAudio: (samples: Float32Array, sampleRate: number) => void;
+  onPreviewAudio: (samples: Float32Array, sampleRate: number, onEnded?: () => void) => void;
 }
 
 type SnippetLang = 'curl' | 'python' | 'js' | 'mcp' | 'prompt';
@@ -164,6 +165,14 @@ export const AiToolsTab: React.FC<AiToolsTabProps> = ({ config, currentSeed, onP
         filename,
         previewText,
         rawBytes: bytes,
+      });
+      void trackAnalyticsEvent({
+        eventType: 'api_test',
+        presetId: config.id,
+        presetName: localizedPreset.name,
+        mode,
+        source: 'api_tab',
+        lang,
       });
     } catch {
       setTestResult({

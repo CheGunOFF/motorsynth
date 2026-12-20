@@ -329,6 +329,12 @@ export interface TranslationDict {
     downloadZip: string;
     listen: string;
     donePrefix: string;
+    tabStats: string;
+    coffeePromptTitle: string;
+    coffeePromptBody: string;
+    coffeePromptCta: string;
+    coffeePromptSkip: string;
+    stopPreview: string;
   };
   aiTab: {
     discoveryTitle: string;
@@ -390,6 +396,7 @@ export interface TranslationDict {
     controls: string;
     licenseNote: string;
     scrollTop: string;
+    supportCoffee: string;
   };
   enums: {
     layout: Record<CylinderLayout, string>;
