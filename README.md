@@ -4,12 +4,15 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 [![Author](https://img.shields.io/badge/Author-devcheg.com-111827.svg)](https://devcheg.com)
 [![Languages](https://img.shields.io/badge/Languages-10-2563EB.svg)](#key-features)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-devcheg-FFDD00.svg?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/devcheg)
 
 ![MotorSynth cockpit: road preview, tachometer, speedometer, gear selector and pedals](./docs/preview.png)
 
 **MotorSynth** (by [devcheg.com](https://devcheg.com)) is an interactive, physics-driven internal combustion engine (ICE) sound synthesizer, virtual dyno & acceleration bench, Sound Seed studio, and lossless game-audio exporter built with React, TypeScript, Express, and Web Audio `AudioWorklet`.
 
 **Try the Live Demo:** [https://motorsynth.ai.studio](https://motorsynth.ai.studio)
+
+> ☕ **MotorSynth is free.** I once needed tools like this myself, so I make them free for everyone. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/devcheg) — ideally with a cinnamon bun :)
 
 ---
 
@@ -117,6 +120,18 @@ curl "http://localhost:3000/api/render?seed=drift-king&mode=single_loop&rpm=4500
 ```
 
 A programmatic browser bridge is also exposed via `window.MotorSynthAPI` (`getSeed()`, `loadSeed(seed, autoPlay?)`, `listPresets()`, `getConfig()`, and endpoint discovery).
+
+---
+
+## Support ☕
+
+MotorSynth is and will stay **free** — for hobby projects, game jams and commercial games alike. I built it because I once needed exactly this kind of tool and could not afford one.
+
+If MotorSynth saves you time, you can say thanks with a coffee (and, if you are feeling generous, a cinnamon bun):
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-buymeacoffee.com%2Fdevcheg-FFDD00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/devcheg)
+
+More free tools for games and graphics: [devcheg.com](https://devcheg.com).
 
 ---
 
